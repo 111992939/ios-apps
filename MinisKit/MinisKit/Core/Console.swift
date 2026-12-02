@@ -11,6 +11,8 @@ final class Console: ObservableObject {
     @Published var lines: [ConsoleLine] = []
     @Published var cwd: String = "/"
     @Published var history: [String] = []
+    /// 脚本变量
+    var vars: [String: String] = [:]
 
     private let fm = FileManager.default
     private var root: URL { ToolRunnerWorkRoot.url }
@@ -56,10 +58,36 @@ final class Console: ObservableObject {
 
     // MARK: 执行
 
-    func exec(_ line: String) async -> String {
-        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return "" }
-        if history.last != trimmed { history.append(trimmed) }
+    func exec(_ line: String, _ depth: Int = 0) async -> String {
+        let raw = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return "" }
+        if depth == 0, history.last != raw { history.append(raw) }
+
+        // 变量替换
+        let trimmed = substituteVars(raw)
+
+        // 输出重定向 > / >>
+        if let (lhs, file, append) = parseRedirect(trimmed) {
+            let out = await exec(lhs, depth + 1)
+            let u = path(file)
+            try? FileManager.default.createDirectory(
+                at: u.deletingLastPathComponent(), withIntermediateDirectories: true)
+            if append, let old = try? String(contentsOf: u, encoding: .utf8) {
+                try? (old + out + "\n").write(to: u, atomically: true, encoding: .utf8)
+            } else {
+                try? (out + "\n").write(to: u, atomically: true, encoding: .utf8)
+            }
+            return ""
+        }
+
+        // 管道
+        if let chain = parsePipe(trimmed), chain.count >= 2 {
+            var data = await exec(chain[0], depth + 1)
+            for c in chain.dropFirst() {
+                data = await pipeThrough(c, data)
+            }
+            return data
+        }
 
         let parts = tokenize(trimmed)
         guard let cmd = parts.first else { return "" }
@@ -74,9 +102,13 @@ final class Console: ObservableObject {
             —— 文本 ——
             echo  grep  sed  sort  uniq  tr  base64  sha256sum  md5
             —— 脚本 ——
+            sh <文件.sh>       执行批处理脚本（内置命令）
             js <代码>          JavaScriptCore
             python <代码>      CPython (Pyodide)
             python -f x.py     执行文件
+            export K=V         设置变量，用 $K 引用
+            cmd > f / >> f     重定向输出
+            cmd1 | grep x       管道
             —— 网络 ——
             curl <url>
             —— 其他 ——
@@ -301,8 +333,41 @@ final class Console: ObservableObject {
             }
             return out.isEmpty ? "(无差异)" : out.joined(separator: "\n")
 
-        case "stat", "du", "df", "which", "export", "alias":
+        case "stat", "du", "df", "which", "alias":
             return info(cmd, args)
+
+        case "sh", "bash", "source", ".":
+            guard let f = args.first else {
+                return "用法: sh <脚本.sh>"
+            }
+            guard let src = try? String(contentsOf: path(f), encoding: .utf8) else {
+                return "sh: 无法读取 \(f)"
+            }
+            if depth > 8 { return "error: 脚本嵌套过深" }
+            var out: [String] = []
+            for rawLine in src.components(separatedBy: .newlines) {
+                let t = rawLine.trimmingCharacters(in: .whitespaces)
+                if t.isEmpty || t.hasPrefix("#") { continue }
+                let r = await exec(t, depth + 1)
+                if !r.isEmpty { out.append(r) }
+            }
+            return out.isEmpty ? "(脚本执行完成，无输出)" : out.joined(separator: "\n")
+
+        case "export", "set":
+            let joined = args.joined(separator: " ")
+            if let eq = joined.firstIndex(of: "=") {
+                let k = String(joined[..<eq]).trimmingCharacters(in: .whitespaces)
+                let v = String(joined[joined.index(after: eq)...])
+                    .trimmingCharacters(in: .whitespaces)
+                if !k.isEmpty { vars[k] = v }
+                return ""
+            }
+            if args.isEmpty {
+                return vars.isEmpty ? "(无变量)"
+                    : vars.map { "\($0.key)=\($0.value)" }.sorted()
+                        .joined(separator: "\n")
+            }
+            return vars[args[0]] ?? ""
 
         case "js":
             let code = args.joined(separator: " ")
@@ -354,6 +419,70 @@ final class Console: ObservableObject {
         }
         if !cur.isEmpty { out.append(cur) }
         return out
+    }
+
+    // MARK: 脚本辅助
+
+    private func substituteVars(_ s: String) -> String {
+        guard s.contains("$") else { return s }
+        var r = s
+        for (k, v) in vars.sorted(by: { $0.key.count > $1.key.count }) {
+            r = r.replacingOccurrences(of: "${\(k)}", with: v)
+            r = r.replacingOccurrences(of: "$\(k)", with: v)
+        }
+        return r
+    }
+
+    private func parseRedirect(_ s: String) -> (String, String, Bool)? {
+        if let r = s.range(of: ">>") {
+            let lhs = String(s[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let rhs = String(s[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !lhs.isEmpty, !rhs.isEmpty { return (lhs, rhs, true) }
+        }
+        if let r = s.range(of: ">") {
+            let lhs = String(s[..<r.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let rhs = String(s[r.upperBound...]).trimmingCharacters(in: .whitespaces)
+            if !lhs.isEmpty, !rhs.isEmpty { return (lhs, rhs, false) }
+        }
+        return nil
+    }
+
+    private func parsePipe(_ s: String) -> [String]? {
+        guard s.contains("|") else { return nil }
+        let parts = s.split(separator: "|")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        return parts.count >= 2 ? parts : nil
+    }
+
+    private func pipeThrough(_ cmd: String, _ input: String) async -> String {
+        let p = tokenize(cmd)
+        guard let name = p.first else { return input }
+        let a = Array(p.dropFirst())
+        let lines = input.components(separatedBy: "\n")
+
+        switch name {
+        case "grep":
+            guard let pat = a.first else { return input }
+            let hit = lines.filter { $0.localizedCaseInsensitiveContains(pat) }
+            return hit.isEmpty ? "(无匹配)" : hit.joined(separator: "\n")
+        case "wc":
+            return "\(lines.count) 行  \(input.count) 字符"
+        case "head":
+            return lines.prefix(Int(a.first ?? "10") ?? 10).joined(separator: "\n")
+        case "tail":
+            return lines.suffix(Int(a.first ?? "10") ?? 10).joined(separator: "\n")
+        case "sort":
+            return lines.sorted().joined(separator: "\n")
+        case "uniq":
+            var o: [String] = []
+            for l in lines where o.last != l { o.append(l) }
+            return o.joined(separator: "\n")
+        case "cat":
+            return input
+        default:
+            return "error: 管道暂不支持 \(name)（可用 grep/wc/head/tail/sort/uniq）"
+        }
     }
 
     private func jsonString(_ s: String) -> String {
