@@ -102,15 +102,29 @@ struct SideloadSettingsView: View {
                 Text("未导入").foregroundStyle(.secondary)
             }
             ForEach(store.profiles) { p in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.name).font(.subheadline)
-                    Text("Team: \(p.teamID.isEmpty ? "?" : p.teamID)")
+                VStack(alignment: .leading, spacing: 4) {
+                    HStack {
+                        Text(p.name).font(.subheadline.weight(.medium))
+                        Spacer()
+                        certBadge(p)
+                    }
+                    Text("Team: \(p.teamID.isEmpty ? "未识别" : p.teamID)")
                         .font(.caption2).foregroundStyle(.secondary)
+
+                    HStack(spacing: 6) {
+                        tag(p.p12Path.isEmpty ? "缺 p12" : "有 p12",
+                            ok: !p.p12Path.isEmpty)
+                        tag(p.provisionPath.isEmpty ? "缺描述文件" : "有描述文件",
+                            ok: !p.provisionPath.isEmpty)
+                    }
+                    .padding(.top, 1)
+
                     if let e = p.expiresAt {
-                        Text("证书到期：\(e.formatted(date: .numeric, time: .omitted))")
+                        Text("到期 \(e.formatted(date: .abbreviated, time: .omitted))")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
+                .padding(.vertical, 2)
             }
             .onDelete { idx in
                 store.profiles.remove(atOffsets: idx)
@@ -185,6 +199,44 @@ struct SideloadSettingsView: View {
         case .localOnly:
             return "SideStore 路线：需引入开源 AltSign。当前为接入点，未链接时会报错。"
         }
+    }
+
+
+    // MARK: 证书辅助
+
+    @ViewBuilder
+    private func certBadge(_ p: SigningProfile) -> some View {
+        if let e = p.expiresAt {
+            let days = Int(e.timeIntervalSinceNow / 86400)
+            if days < 0 {
+                badge("已过期", .red)
+            } else if days <= 7 {
+                badge("剩 \(days) 天", .orange)
+            } else {
+                badge("剩 \(days) 天", .green)
+            }
+        } else {
+            badge("未知", .secondary)
+        }
+    }
+
+    private func badge(_ text: String, _ color: Color) -> some View {
+        Text(text)
+            .font(.caption2.weight(.medium))
+            .padding(.horizontal, 7).padding(.vertical, 2)
+            .background(color.opacity(0.15), in: Capsule())
+            .foregroundStyle(color)
+    }
+
+    private func tag(_ text: String, ok: Bool) -> some View {
+        HStack(spacing: 3) {
+            Image(systemName: ok ? "checkmark.circle.fill" : "circle.dashed")
+                .font(.system(size: 8))
+            Text(text).font(.system(size: 10))
+        }
+        .foregroundStyle(ok ? Color.green : Color.orange)
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .background((ok ? Color.green : Color.orange).opacity(0.12), in: Capsule())
     }
 
     private func row(_ k: String, _ v: String) -> some View {

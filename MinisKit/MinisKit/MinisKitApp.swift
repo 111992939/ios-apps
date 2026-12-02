@@ -76,6 +76,20 @@ struct MinisKitApp: App {
 }
 
 @MainActor
+/// iOS 26 用系统液态玻璃；低版本用毛玻璃兜底
+struct TabBarGlass: ViewModifier {
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content
+        } else {
+            content
+                .toolbarBackground(.ultraThinMaterial, for: .tabBar)
+                .toolbarBackground(.visible, for: .tabBar)
+        }
+    }
+}
+
 struct RootTabView: View {
     @State private var tab = 0
     @StateObject private var browser = BrowserBus.shared
@@ -105,6 +119,7 @@ struct RootTabView: View {
                 .tabItem { Label("侧载", systemImage: "shippingbox.fill") }
                 .tag(4)
         }
+        .modifier(TabBarGlass())
         .preferredColorScheme(prefs.colorScheme)
         .sheet(isPresented: $browser.isOpen) {
             WebSheet()

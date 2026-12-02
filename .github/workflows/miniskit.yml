@@ -16,8 +16,16 @@ jobs:
 
       - name: Show Xcode
         run: |
+          echo "可用 Xcode："
+          ls -d /Applications/Xcode*.app 2>/dev/null || true
+          NEW=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$NEW" ]; then
+            echo "切换到 $NEW"
+            sudo xcode-select -s "$NEW" || true
+          fi
           xcode-select -p
           xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
 
       - name: Install XcodeGen
         run: brew install xcodegen
