@@ -62,8 +62,8 @@ struct Provider: Identifiable, Codable, Equatable {
 
 // MARK: - 消息
 
-struct ChatMessage: Identifiable, Equatable {
-    enum Role: String { case user, assistant, system, tool }
+struct ChatMessage: Identifiable, Equatable, Codable {
+    enum Role: String, Codable { case user, assistant, system, tool }
     var id = UUID()
     var role: Role
     var text: String = ""
@@ -76,7 +76,7 @@ struct ChatMessage: Identifiable, Equatable {
     static func system(_ t: String) -> ChatMessage { .init(role: .system, text: t) }
 }
 
-struct ToolCall: Identifiable, Equatable {
+struct ToolCall: Identifiable, Equatable, Codable {
     var id: String
     var name: String
     /// 原始 JSON 字符串参数

@@ -16,6 +16,16 @@ final class AppState: ObservableObject {
     private let providersKey = "providers.v1"
     private let currentKey   = "currentProvider.v1"
 
+    /// 对话记录文件
+    private var messagesURL: URL {
+        let d = FileManager.default.urls(for: .documentDirectory,
+                                         in: .userDomainMask)[0]
+        try? FileManager.default.createDirectory(
+            at: d, withIntermediateDirectories: true)
+        return d.appendingPathComponent("messages.json")
+    }
+    private var saveTask: Task<Void, Never>?
+
     var current: Provider? {
         providers.first { $0.id == currentProviderID } ?? providers.first
     }
@@ -38,6 +48,7 @@ final class AppState: ObservableObject {
             currentProviderID = u
         }
         if currentProviderID == nil { currentProviderID = providers.first?.id }
+        loadMessages()
     }
 
     func save() {
@@ -76,9 +87,39 @@ final class AppState: ObservableObject {
 
     // MARK: 聊天
 
-    func append(_ m: ChatMessage) { messages.append(m) }
+    func append(_ m: ChatMessage) {
+        messages.append(m)
+        scheduleSave()
+    }
 
-    func clearChat() { messages.removeAll() }
+    func clearChat() {
+        messages.removeAll()
+        saveMessages()
+    }
+
+    // MARK: 对话持久化
+
+    func loadMessages() {
+        guard let d = try? Data(contentsOf: messagesURL),
+              let v = try? JSONDecoder().decode([ChatMessage].self, from: d)
+        else { return }
+        messages = v
+    }
+
+    /// 防抖保存，避免每来一条工具结果就写盘
+    func scheduleSave() {
+        saveTask?.cancel()
+        saveTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 600_000_000)
+            guard !Task.isCancelled else { return }
+            await MainActor.run { self?.saveMessages() }
+        }
+    }
+
+    func saveMessages() {
+        guard let d = try? JSONEncoder().encode(messages) else { return }
+        try? d.write(to: messagesURL, options: .atomic)
+    }
 }
 
 // MARK: - 控制台行

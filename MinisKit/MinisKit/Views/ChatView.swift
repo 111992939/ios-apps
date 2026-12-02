@@ -183,6 +183,10 @@ struct ChatView: View {
                     } label: {
                         Label("工具清单", systemImage: "wrench.and.screwdriver")
                     }
+                    if !st.messages.isEmpty {
+                        Text("已保存 \(st.messages.count) 条")
+                            .font(.caption2)
+                    }
                 } label: {
                     Image(systemName: "ellipsis.circle")
                 }

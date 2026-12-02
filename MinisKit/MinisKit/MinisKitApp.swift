@@ -22,6 +22,7 @@ struct MinisKitApp: App {
                         Task { await RenewalScheduler.checkOnForeground() }
                     } else if p == .background {
                         RenewalScheduler.scheduleNext()
+                        AppState.shared.saveMessages()
                     }
                 }
                 .onOpenURL { handleIncoming($0) }
