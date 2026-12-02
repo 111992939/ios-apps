@@ -227,16 +227,32 @@ final class Console: ObservableObject {
             }
             return out.isEmpty ? "(无匹配)" : out.joined(separator: "\n")
 
-        case "python", "py":
-            var code = args.joined(separator: " ")
-            if code.hasPrefix("-f ") {
-                let f = String(code.dropFirst(3)).trimmingCharacters(in: .whitespaces)
-                guard let s = try? String(contentsOf: path(f), encoding: .utf8) else {
-                    return "python: 无法读取 \(f)"
+        case "python", "py", "python3":
+            var code = ""
+            var scriptFile: String?
+
+            if let first = args.first {
+                if first == "-f" || first == "--file" {
+                    scriptFile = args.dropFirst().first
+                } else if first.hasSuffix(".py") {
+                    scriptFile = first
+                } else if first.hasPrefix("-") {
+                    return "usage: python <code> | python x.py | python -f x.py"
+                } else {
+                    code = args.joined(separator: " ")
                 }
-                code = s
             }
-            guard !code.isEmpty else { return "用法: python <代码>  或  python -f <文件.py>" }
+
+            if let f = scriptFile {
+                guard let content = try? String(contentsOf: path(f), encoding: .utf8) else {
+                    return "python: 无法读取 \(f)（当前目录 \(cwd)）"
+                }
+                code = content
+            }
+
+            guard !code.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return "usage: python <code> | python x.py | python -f x.py"
+            }
             return await PythonRunner.shared.run(code)
 
         case "sed":

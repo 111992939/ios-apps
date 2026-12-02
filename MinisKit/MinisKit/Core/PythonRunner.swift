@@ -40,6 +40,17 @@ final class PythonRunner: NSObject, ObservableObject {
         }
 
         state = .loading
+        // 超时保护：90 秒还没就绪就明确失败，避免界面卡死
+        DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [weak self] in
+            Task { @MainActor in
+                guard let self = self else { return }
+                if case .loading = self.state {
+                    self.state = .failed("加载超时（90s），可能无法访问 CDN")
+                    self.flushBoot(false)
+                }
+            }
+        }
+
         let cfg = WKWebViewConfiguration()
         cfg.allowsInlineMediaPlayback = true
         let handler = WeakHandler(self)
@@ -145,37 +156,62 @@ final class PythonRunner: NSObject, ObservableObject {
     private var html: String {
         """
         <!DOCTYPE html><html><head><meta charset="utf-8">
-        <script src="\(cdn)/pyodide.js"></script>
         </head><body><script>
         let py = null;
         let buf = [];
-        let curId = 0;
+        let cdnBase = null;
 
         function post(o){ window.webkit.messageHandlers.py.postMessage(o); }
 
-        async function boot(){
-          try {
-            py = await loadPyodide({ indexURL: "\(cdn)/" });
-            py.setStdout({ batched: s => buf.push(s) });
-            py.setStderr({ batched: s => buf.push(s) });
-            post({type:"ready"});
-          } catch(e) { post({type:"error", text: String(e)}); }
+        function loadScript(src){
+          return new Promise(function(res, rej){
+            var el = document.createElement('script');
+            el.src = src;
+            el.onload = function(){ res(); };
+            el.onerror = function(){ rej(new Error('load fail')); };
+            document.head.appendChild(el);
+          });
         }
-        boot();
+
+        const SOURCES = [
+          "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
+          "https://unpkg.com/pyodide@0.26.4/",
+          "https://cdn.statically.io/gh/pyodide/pyodide/v0.26.4/full/"
+        ];
+
+        (async function boot(){
+          for (var i = 0; i < SOURCES.length; i++) {
+            const base = SOURCES[i];
+            try {
+              await loadScript(base + "pyodide.js");
+              py = await loadPyodide({ indexURL: base });
+              cdnBase = base;
+              py.setStdout({ batched: function(s){ buf.push(s); } });
+              py.setStderr({ batched: function(s){ buf.push(s); } });
+              post({type:"ready"});
+              return;
+            } catch (e) {
+              // 换下一个源
+            }
+          }
+          post({type:"error", text:"三个 CDN 都无法加载 Python 运行时，请检查网络"});
+        })();
 
         async function runCode(id, code){
-          curId = id;
           buf = [];
           let ret = "";
+          if (!py) {
+            post({type:"result", id:id, text:"error: Python 运行时未就绪"});
+            return;
+          }
           try {
             const r = await py.runPythonAsync(code);
             if (r !== undefined && r !== null) ret = String(r);
-          } catch(e) {
-            buf.push("Traceback:\\n" + String(e));
+          } catch (e) {
+            buf.push("Traceback:\n" + String(e));
           }
-          const out = buf.join("\\n");
-          post({type:"result", id: id, text: (out ? out + "\\n" : "") + ret});
-          return out;
+          const out = buf.join("\n");
+          post({type:"result", id:id, text:(out ? out + "\n" : "") + ret});
         }
         </script></body></html>
         """
