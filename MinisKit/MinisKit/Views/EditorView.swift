@@ -1,0 +1,221 @@
+import SwiftUI
+
+/// 工作区文件树
+struct FileNode: Identifiable {
+    let id = UUID()
+    let url: URL
+    let isDir: Bool
+    var children: [FileNode] = []
+}
+
+/// 编辑器：浏览沙盒 work 目录、编辑源码、实时预览
+struct EditorView: View {
+    @State private var nodes: [FileNode] = []
+    @State private var currentPath: String?
+    @State private var text = ""
+    @State private var dirty = false
+    @State private var showPreview = false
+    @State private var previewURL: URL?
+    @State private var showNewFile = false
+    @State private var newName = ""
+    @State private var showBrowser = false
+
+    var body: some View {
+        Group {
+            List {
+                Section {
+                    if nodes.isEmpty {
+                        Text("工作区为空").foregroundStyle(.secondary)
+                    }
+                    ForEach(nodes) { n in row(n, depth: 0) }
+                } header: {
+                    HStack {
+                        Text("work/")
+                        Spacer()
+                        Button {
+                            newName = ""; showNewFile = true
+                        } label: { Image(systemName: "plus") }
+                    }
+                }
+
+                if currentPath != nil {
+                    Section("编辑：\(currentPath!)") {
+                        TextEditor(text: $text)
+                            .font(.system(.body, design: .monospaced))
+                            .frame(minHeight: 320)
+                            .onChange(of: text) { _, _ in dirty = true }
+                    }
+                }
+            }
+            .navigationTitle("代码")
+            .toolbar {
+                KeyboardDoneBar { dismissKeyboard() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Menu {
+                        Button {
+                            save()
+                        } label: { Label("保存", systemImage: "square.and.arrow.down") }
+                        Button {
+                            preview()
+                        } label: { Label("预览", systemImage: "safari") }
+                        Button {
+                            showBrowser = true
+                        } label: { Label("浏览器", systemImage: "globe") }
+                        Divider()
+                        Button(role: .destructive) {
+                            reload()
+                        } label: { Label("重新读取", systemImage: "arrow.clockwise") }
+                    } label: { Image(systemName: "ellipsis.circle") }
+                }
+            }
+            .onAppear(perform: reload)
+            .sheet(isPresented: $showPreview) {
+                if let u = previewURL { PreviewSheet(url: u) }
+            }
+            .fullScreenCover(isPresented: $showBrowser) {
+                NavigationStack {
+                    BrowserView()
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) {
+                                Button("完成") { showBrowser = false }
+                            }
+                        }
+                }
+            }
+            .alert("新建文件", isPresented: $showNewFile) {
+                TextField("index.html", text: $newName)
+                Button("创建") { createFile() }
+                Button("取消", role: .cancel) {}
+            }
+        }
+    }
+
+    // MARK: 行
+
+    private func row(_ n: FileNode, depth: Int) -> AnyView {
+        if n.isDir {
+            return AnyView(
+                DisclosureGroup {
+                    AnyView(ForEach(n.children) { c in
+                        self.row(c, depth: depth + 1)
+                    })
+                } label: {
+                    Label(n.url.lastPathComponent, systemImage: "folder")
+                }
+            )
+        }
+        return AnyView(
+            Button {
+                open(n.url)
+            } label: {
+                HStack {
+                    Label(n.url.lastPathComponent, systemImage: icon(n.url))
+                        .font(.system(.body, design: .monospaced))
+                    Spacer()
+                    if currentPath == rel(n.url) {
+                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+        )
+    }
+
+    private func icon(_ u: URL) -> String {
+        switch u.pathExtension.lowercased() {
+        case "html", "htm": return "chevron.left.forwardslash.chevron.right"
+        case "js":  return "curlybraces"
+        case "css": return "paintbrush"
+        case "json", "md", "txt": return "doc.text"
+        default: return "doc"
+        }
+    }
+
+    // MARK: 文件操作
+
+    private func reload() {
+        nodes = scan(ToolRunnerWorkRoot.url)
+    }
+
+    private func scan(_ u: URL) -> [FileNode] {
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(
+            at: u, includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]) else { return [] }
+
+        var out: [FileNode] = []
+        for i in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+            let isDir = (try? i.resourceValues(forKeys: [.isDirectoryKey]))?
+                .isDirectory ?? false
+            out.append(FileNode(url: i, isDir: isDir,
+                                children: isDir ? scan(i) : []))
+        }
+        return out
+    }
+
+    private func rel(_ u: URL) -> String {
+        let base = ToolRunnerWorkRoot.url.path
+        let p = u.path
+        return p.hasPrefix(base) ? String(p.dropFirst(base.count)) : p
+    }
+
+    private func open(_ u: URL) {
+        currentPath = rel(u)
+        text = (try? String(contentsOf: u, encoding: .utf8)) ?? "（无法读取）"
+        dirty = false
+    }
+
+    private func save() {
+        guard let p = currentPath else { return }
+        let u = ToolRunnerWorkRoot.url.appendingPathComponent(
+            p.hasPrefix("/") ? String(p.dropFirst()) : p)
+        try? text.write(to: u, atomically: true, encoding: .utf8)
+        dirty = false
+    }
+
+    private func preview() {
+        if dirty { save() }
+        guard let p = currentPath else { return }
+        let u = ToolRunnerWorkRoot.url.appendingPathComponent(
+            p.hasPrefix("/") ? String(p.dropFirst()) : p)
+        previewURL = u
+        showPreview = true
+    }
+
+    private func createFile() {
+        guard !newName.isEmpty else { return }
+        let u = ToolRunnerWorkRoot.url.appendingPathComponent(newName)
+        try? FileManager.default.createDirectory(at: u.deletingLastPathComponent(),
+                                                 withIntermediateDirectories: true)
+        if !FileManager.default.fileExists(atPath: u.path) {
+            try? "".write(to: u, atomically: true, encoding: .utf8)
+        }
+        reload()
+        open(u)
+    }
+}
+
+// MARK: - 预览
+
+struct PreviewSheet: View {
+    let url: URL
+    @State private var loading = false
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                WebView(source: .file(url), loading: $loading)
+                if loading { ProgressView() }
+            }
+            .navigationTitle(url.lastPathComponent)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                KeyboardDoneBar { dismissKeyboard() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+}

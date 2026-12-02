@@ -1,0 +1,145 @@
+import SwiftUI
+
+@main
+@MainActor
+struct MinisKitApp: App {
+    @StateObject private var ai = AppState.shared
+    @StateObject private var sideload = SideloadStore.shared
+    @Environment(\.scenePhase) private var phase
+
+    init() {
+        RenewalScheduler.register()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            RootTabView()
+                .environmentObject(ai)
+                .environmentObject(sideload)
+                .tint(.accentColor)
+                .onChange(of: phase) { _, p in
+                    if p == .active {
+                        Task { await RenewalScheduler.checkOnForeground() }
+                    } else if p == .background {
+                        RenewalScheduler.scheduleNext()
+                    }
+                }
+        }
+    }
+}
+
+struct RootTabView: View {
+    @State private var tab = 0
+
+    var body: some View {
+        TabView(selection: $tab) {
+            NavigationStack { ChatView() }
+                .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right.fill") }
+                .tag(0)
+
+            NavigationStack { TasksView() }
+                .tabItem { Label("任务", systemImage: "square.stack.3d.up.fill") }
+                .tag(1)
+
+            NavigationStack { ConsoleView() }
+                .tabItem { Label("控制台", systemImage: "terminal.fill") }
+                .tag(2)
+
+            NavigationStack { EditorView() }
+                .tabItem {
+                    Label("代码", systemImage: "chevron.left.forwardslash.chevron.right")
+                }
+                .tag(3)
+
+            NavigationStack { LibraryView() }
+                .tabItem { Label("侧载", systemImage: "shippingbox.fill") }
+                .tag(4)
+        }
+    }
+}
+
+// MARK: - 设置总入口
+
+@MainActor
+struct SettingsHubView: View {
+    @EnvironmentObject var ai: AppState
+    @EnvironmentObject var sideload: SideloadStore
+
+    var body: some View {
+        List {
+            Section {
+                NavigationLink {
+                    SettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("brain.head.profile", .purple)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("模型与密钥")
+                            Text(ai.current.map { "\($0.name) · \($0.model)" }
+                                 ?? "未配置")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            } header: {
+                Text("AI")
+            }
+
+            Section {
+                NavigationLink {
+                    SideloadSettingsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("checkmark.seal.fill", .green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("签名后端")
+                            Text(sideload.config.mode.label)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink {
+                    LogView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("text.alignleft", .orange)
+                        Text("运行日志")
+                        Spacer()
+                        Text("\(sideload.logs.count)")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("侧载")
+            }
+
+            Section("关于") {
+                row("工具", "\(ToolRunner.specs.count) 个")
+                row("控制台", "\(Console.shared.history.count > 0 ? "内置 · 已用" : "内置")")
+                row("证书有效期", "7 天")
+                row("版本", Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+                    as? String ?? "1.0")
+                row("依赖", "无第三方")
+            }
+        }
+        .navigationTitle("设置")
+        .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func icon(_ name: String, _ color: Color) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 28, height: 28)
+            .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k)
+            Spacer()
+            Text(v).foregroundStyle(.secondary)
+        }
+    }
+}
