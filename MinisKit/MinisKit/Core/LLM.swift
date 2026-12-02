@@ -1,9 +1,25 @@
 import Foundation
 
 /// 统一的模型响应
+/// token 用量
+struct Usage: Equatable {
+    var prompt = 0
+    var completion = 0
+    var cached = 0
+    var total: Int { prompt + completion }
+    var isEmpty: Bool { prompt == 0 && completion == 0 }
+
+    static func + (a: Usage, b: Usage) -> Usage {
+        Usage(prompt: a.prompt + b.prompt,
+              completion: a.completion + b.completion,
+              cached: a.cached + b.cached)
+    }
+}
+
 struct LLMReply {
     var text: String = ""
     var toolCalls: [ToolCall] = []
+    var usage: Usage = Usage()
 }
 
 enum LLMError: LocalizedError {
