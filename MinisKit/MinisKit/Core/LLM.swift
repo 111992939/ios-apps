@@ -60,9 +60,10 @@ actor LLMService {
             throw LLMError.badURL
         }
 
+        let sys = (p.systemOverride?.isEmpty == false) ? p.systemOverride! : system
         var body: [String: Any] = [
             "model": p.model,
-            "messages": openAIMessages(system, msgs)
+            "messages": openAIMessages(sys, msgs)
         ]
         if !tools.isEmpty {
             body["tools"] = tools.map {
@@ -73,10 +74,13 @@ actor LLMService {
             }
         }
 
+        Self.applyCommon(&body, p)
+
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        Self.applyHeaders(&req, p.extraHeaders)
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, resp) = try await session.data(for: req)
@@ -90,6 +94,9 @@ actor LLMService {
 
         var reply = LLMReply()
         reply.text = msg["content"] as? String ?? ""
+        if let u = obj["usage"] as? [String: Any] {
+            reply.usage = Self.parseOpenAIUsage(u)
+        }
         if let tcs = msg["tool_calls"] as? [[String: Any]] {
             for tc in tcs {
                 guard let fn = tc["function"] as? [String: Any],
@@ -136,12 +143,21 @@ actor LLMService {
             throw LLMError.badURL
         }
 
+        let sys = (p.systemOverride?.isEmpty == false) ? p.systemOverride! : system
         var body: [String: Any] = [
             "model": p.model,
-            "max_tokens": 4096,
+            "max_tokens": p.maxTokens ?? 4096,
             "messages": anthropicMessages(msgs)
         ]
-        if !system.isEmpty { body["system"] = system }
+        if !sys.isEmpty { body["system"] = sys }
+        if let t = p.temperature { body["temperature"] = t }
+        if let tp = p.topP { body["top_p"] = tp }
+        if let b = p.thinkingBudget, b >= 1024 {
+            body["thinking"] = ["type": "enabled", "budget_tokens": b]
+            let mt = (body["max_tokens"] as? Int) ?? 4096
+            if mt <= b { body["max_tokens"] = b + 1024 }
+        }
+        Self.mergeExtra(&body, p.extraBody)
         if !tools.isEmpty {
             body["tools"] = tools.map {
                 ["name": $0.name, "description": $0.description, "input_schema": schema($0)]
@@ -153,6 +169,7 @@ actor LLMService {
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(key, forHTTPHeaderField: "x-api-key")
         req.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+        Self.applyHeaders(&req, p.extraHeaders)
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, resp) = try await session.data(for: req)
@@ -164,6 +181,12 @@ actor LLMService {
         }
 
         var reply = LLMReply()
+        if let u = obj["usage"] as? [String: Any] {
+            reply.usage = Usage(
+                prompt: (u["input_tokens"] as? Int) ?? 0,
+                completion: (u["output_tokens"] as? Int) ?? 0,
+                cached: (u["cache_read_input_tokens"] as? Int) ?? 0)
+        }
         for b in blocks {
             switch b["type"] as? String {
             case "text":
@@ -217,10 +240,18 @@ actor LLMService {
             throw LLMError.badURL
         }
 
+        let sys = (p.systemOverride?.isEmpty == false) ? p.systemOverride! : system
         var body: [String: Any] = ["contents": geminiContents(msgs)]
-        if !system.isEmpty {
-            body["systemInstruction"] = ["parts": [["text": system]]]
+        if !sys.isEmpty {
+            body["systemInstruction"] = ["parts": [["text": sys]]]
         }
+        var gen: [String: Any] = [:]
+        if let t = p.temperature { gen["temperature"] = t }
+        if let tp = p.topP { gen["topP"] = tp }
+        if let mt = p.maxTokens { gen["maxOutputTokens"] = mt }
+        if let b = p.thinkingBudget { gen["thinkingConfig"] = ["thinkingBudget": b] }
+        if !gen.isEmpty { body["generationConfig"] = gen }
+        Self.mergeExtra(&body, p.extraBody)
         if !tools.isEmpty {
             body["tools"] = [["functionDeclarations": tools.map {
                 ["name": $0.name, "description": $0.description, "parameters": schema($0)]
@@ -230,6 +261,7 @@ actor LLMService {
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        Self.applyHeaders(&req, p.extraHeaders)
         req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, resp) = try await session.data(for: req)
@@ -243,6 +275,12 @@ actor LLMService {
         }
 
         var reply = LLMReply()
+        if let u = obj["usageMetadata"] as? [String: Any] {
+            reply.usage = Usage(
+                prompt: (u["promptTokenCount"] as? Int) ?? 0,
+                completion: (u["candidatesTokenCount"] as? Int) ?? 0,
+                cached: (u["cachedContentTokenCount"] as? Int) ?? 0)
+        }
         for part in parts {
             if let t = part["text"] as? String { reply.text += t }
             if let fc = part["functionCall"] as? [String: Any],
@@ -310,6 +348,43 @@ actor LLMService {
                 toppedUp: b["topped_up_balance"] as? String ?? "-"))
         }
         return BalanceResult(available: avail, infos: infos)
+    }
+
+    // MARK: 参数合并
+
+    static func applyCommon(_ body: inout [String: Any], _ p: Provider) {
+        if let t = p.temperature { body["temperature"] = t }
+        if let tp = p.topP { body["top_p"] = tp }
+        if let mt = p.maxTokens { body["max_tokens"] = mt }
+        if let re = p.reasoningEffort, !re.isEmpty, re != "none" {
+            body["reasoning_effort"] = re
+        }
+        mergeExtra(&body, p.extraBody)
+    }
+
+    static func mergeExtra(_ body: inout [String: Any], _ json: String?) {
+        guard let j = json, !j.isEmpty,
+              let d = j.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return }
+        for (k, v) in obj { body[k] = v }
+    }
+
+    static func applyHeaders(_ req: inout URLRequest, _ json: String?) {
+        guard let j = json, !j.isEmpty,
+              let d = j.data(using: .utf8),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: String]
+        else { return }
+        for (k, v) in obj { req.setValue(v, forHTTPHeaderField: k) }
+    }
+
+    static func parseOpenAIUsage(_ u: [String: Any]) -> Usage {
+        var cached = 0
+        if let det = u["prompt_tokens_details"] as? [String: Any],
+           let c = det["cached_tokens"] as? Int { cached = c }
+        return Usage(prompt: (u["prompt_tokens"] as? Int) ?? 0,
+                     completion: (u["completion_tokens"] as? Int) ?? 0,
+                     cached: cached)
     }
 
     // MARK: 端点构造（统一处理 /v1 与完整 URL）

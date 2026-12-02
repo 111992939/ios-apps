@@ -169,6 +169,19 @@ struct SettingsHubView: View {
                 }
 
                 NavigationLink {
+                    UsageView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("chart.bar.fill", .teal)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Token 用量")
+                            Text("\(TokenStats.shared.total.total) tokens")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink {
                     PreferencesView()
                 } label: {
                     HStack(spacing: 12) {

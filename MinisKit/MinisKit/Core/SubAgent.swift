@@ -133,6 +133,14 @@ final class SubAgentPool: ObservableObject {
                     provider: p, key: key, system: sys,
                     messages: msgs, tools: specs)
 
+                if !reply.usage.isEmpty {
+                    TokenStats.shared.record(UsageEntry(
+                        provider: p.name, model: p.model,
+                        prompt: reply.usage.prompt,
+                        completion: reply.usage.completion,
+                        cached: reply.usage.cached))
+                }
+
                 var am = ChatMessage(role: .assistant, text: reply.text)
                 am.toolCalls = reply.toolCalls
                 if !reply.text.isEmpty || !reply.toolCalls.isEmpty {

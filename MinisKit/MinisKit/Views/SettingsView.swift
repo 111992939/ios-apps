@@ -124,6 +124,16 @@ struct ProviderEditor: View {
     @State private var msgIsError = false
     @State private var showModels = false
 
+    // 高级参数
+    @State private var tempText = ""
+    @State private var topPText = ""
+    @State private var maxTokText = ""
+    @State private var budgetText = ""
+    @State private var reasoning = "default"
+    @State private var sysOverride = ""
+    @State private var extraHeaders = ""
+    @State private var extraBody = ""
+
     init(provider: Provider) {
         _p = State(initialValue: provider)
     }
@@ -135,6 +145,9 @@ struct ProviderEditor: View {
                 addressSection
                 keySection
                 modelSection
+                advancedSection
+                promptSection
+                extraSection
                 actionSection
             }
             .navigationTitle(p.name.isEmpty ? "模型配置" : p.name)
@@ -148,7 +161,17 @@ struct ProviderEditor: View {
                 }
             }
             .sheet(isPresented: $showModels) { modelSheet }
-            .onAppear { key = st.apiKey(for: p) }
+            .onAppear {
+                key = st.apiKey(for: p)
+                tempText = p.temperature.map { String(format: "%g", $0) } ?? ""
+                topPText = p.topP.map { String(format: "%g", $0) } ?? ""
+                maxTokText = p.maxTokens.map(String.init) ?? ""
+                budgetText = p.thinkingBudget.map(String.init) ?? ""
+                reasoning = p.reasoningEffort ?? "default"
+                sysOverride = p.systemOverride ?? ""
+                extraHeaders = p.extraHeaders ?? ""
+                extraBody = p.extraBody ?? ""
+            }
         }
     }
 
@@ -336,7 +359,94 @@ struct ProviderEditor: View {
         loading = false
     }
 
+    @ViewBuilder
+    private var advancedSection: some View {
+        Section {
+            Picker("思考强度", selection: $reasoning) {
+                Text("不设置").tag("default")
+                Text("低").tag("low")
+                Text("中").tag("medium")
+                Text("高").tag("high")
+                Text("关闭").tag("none")
+            }
+            numField("温度", $tempText, "0–2")
+            numField("Top P", $topPText, "0–1")
+            numField("最大输出", $maxTokText, "tokens")
+            numField("思考预算", $budgetText, "≥1024")
+        } header: {
+            Text("高级参数")
+        } footer: {
+            Text("留空使用服务端默认。思考强度用于 OpenAI 系；思考预算用于 Claude / Gemini。")
+        }
+    }
+
+    @ViewBuilder
+    private var promptSection: some View {
+        Section {
+            TextEditor(text: $sysOverride)
+                .font(.system(size: 12, design: .monospaced))
+                .frame(minHeight: 70)
+        } header: {
+            Text("系统提示词覆盖")
+        } footer: {
+            Text("留空使用内置提示词。")
+        }
+    }
+
+    @ViewBuilder
+    private var extraSection: some View {
+        Section {
+            TextEditor(text: $extraHeaders)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(minHeight: 46)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+        } header: {
+            Text("额外请求头")
+        } footer: {
+            Text("JSON，例如 {\"X-Title\": \"MinisKit\"}")
+        }
+
+        Section {
+            TextEditor(text: $extraBody)
+                .font(.system(size: 11, design: .monospaced))
+                .frame(minHeight: 56)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+        } header: {
+            Text("额外请求体")
+        } footer: {
+            Text("JSON，会合并进请求体，例如 {\"chat_template_kwargs\": {\"thinking\": true}}")
+        }
+    }
+
+    private func numField(_ label: String,
+                          _ text: Binding<String>,
+                          _ hint: String) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField(hint, text: text)
+                .multilineTextAlignment(.trailing)
+                .keyboardType(.decimalPad)
+                .font(.system(size: 13, design: .monospaced))
+                .frame(maxWidth: 120)
+        }
+    }
+
+    private func applyAdvanced() {
+        p.temperature = Double(tempText)
+        p.topP = Double(topPText)
+        p.maxTokens = Int(maxTokText)
+        p.thinkingBudget = Int(budgetText)
+        p.reasoningEffort = (reasoning == "default") ? nil : reasoning
+        p.systemOverride = sysOverride.isEmpty ? nil : sysOverride
+        p.extraHeaders = extraHeaders.isEmpty ? nil : extraHeaders
+        p.extraBody = extraBody.isEmpty ? nil : extraBody
+    }
+
     private func save() {
+        applyAdvanced()
         if !key.isEmpty { st.setAPIKey(key, for: p) }
         if st.providers.contains(where: { $0.id == p.id }) {
             st.update(p)

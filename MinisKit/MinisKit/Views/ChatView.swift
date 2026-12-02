@@ -61,6 +61,14 @@ final class ChatEngine: ObservableObject {
                     messages: st.messages,
                     tools: ToolRunner.specs)
 
+                if !reply.usage.isEmpty {
+                    TokenStats.shared.record(UsageEntry(
+                        provider: p.name, model: p.model,
+                        prompt: reply.usage.prompt,
+                        completion: reply.usage.completion,
+                        cached: reply.usage.cached))
+                }
+
                 var am = ChatMessage(role: .assistant, text: reply.text)
                 am.toolCalls = reply.toolCalls
                 if !reply.text.isEmpty || !reply.toolCalls.isEmpty {
@@ -91,6 +99,7 @@ struct ChatView: View {
     @FocusState private var focused: Bool
     @State private var showTools = false
     @ObservedObject private var browser = BrowserBus.shared
+    @State private var showModels = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -140,9 +149,21 @@ struct ChatView: View {
             engine.draft = v
             browser.handoff = nil
         }
-        .navigationTitle(hasKey ? (st.current?.name ?? "MinisKit") : "MinisKit")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                Button {
+                    showModels = true
+                } label: {
+                    HStack(spacing: 3) {
+                        Text(hasKey ? (st.current?.name ?? "MinisKit") : "MinisKit")
+                            .font(.headline)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 9, weight: .semibold))
+                    }
+                    .foregroundStyle(.primary)
+                }
+            }
             ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
                     SettingsHubView()
@@ -170,6 +191,9 @@ struct ChatView: View {
                 Spacer()
                 Button("完成") { focused = false }
             }
+        }
+        .sheet(isPresented: $showModels) {
+            ModelPickerSheet().environmentObject(st)
         }
         .sheet(isPresented: $showTools) {
             NavigationStack {

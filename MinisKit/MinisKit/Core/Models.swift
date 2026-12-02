@@ -27,6 +27,21 @@ struct Provider: Identifiable, Codable, Equatable {
     /// 只存 Keychain 引用名，密钥本体不进 UserDefaults
     var keyRef: String = UUID().uuidString
 
+    // 高级参数（nil = 用服务端默认）
+    var temperature: Double? = nil
+    var topP: Double? = nil
+    var maxTokens: Int? = nil
+    /// low / medium / high（OpenAI 系）
+    var reasoningEffort: String? = nil
+    /// 思考预算 tokens（Anthropic / Gemini）
+    var thinkingBudget: Int? = nil
+    /// 覆盖系统提示词
+    var systemOverride: String? = nil
+    /// 额外请求头，JSON 对象字符串
+    var extraHeaders: String? = nil
+    /// 额外请求体字段，JSON 对象字符串（会合并进 body）
+    var extraBody: String? = nil
+
     static let presets: [Provider] = [
         Provider(kind: .openAI, name: "DeepSeek",
                  baseURL: "https://api.deepseek.com", model: "deepseek-chat"),
