@@ -56,9 +56,9 @@ actor LLMService {
 
     private func openAI(_ p: Provider, _ key: String, _ system: String,
                         _ msgs: [ChatMessage], _ tools: [ToolSpec]) async throws -> LLMReply {
-        var base = p.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if !base.hasSuffix("/v1") && !base.contains("/v1") { base += "/v1" }
-        guard let url = URL(string: base + "/chat/completions") else { throw LLMError.badURL }
+        guard let url = LLMService.openAIEndpoint(p.baseURL) else {
+            throw LLMError.badURL
+        }
 
         var body: [String: Any] = [
             "model": p.model,
@@ -132,9 +132,9 @@ actor LLMService {
 
     private func anthropic(_ p: Provider, _ key: String, _ system: String,
                            _ msgs: [ChatMessage], _ tools: [ToolSpec]) async throws -> LLMReply {
-        var base = p.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if base.hasSuffix("/v1") { base.removeLast(3) }
-        guard let url = URL(string: base + "/v1/messages") else { throw LLMError.badURL }
+        guard let url = LLMService.anthropicEndpoint(p.baseURL) else {
+            throw LLMError.badURL
+        }
 
         var body: [String: Any] = [
             "model": p.model,
@@ -213,10 +213,9 @@ actor LLMService {
 
     private func gemini(_ p: Provider, _ key: String, _ system: String,
                         _ msgs: [ChatMessage], _ tools: [ToolSpec]) async throws -> LLMReply {
-        var base = p.baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if base.hasSuffix("/v1beta") { base.removeLast(7) }
-        guard let url = URL(string: "\(base)/v1beta/models/\(p.model):generateContent?key=\(key)")
-        else { throw LLMError.badURL }
+        guard let url = LLMService.geminiEndpoint(p.baseURL, p.model, key) else {
+            throw LLMError.badURL
+        }
 
         var body: [String: Any] = ["contents": geminiContents(msgs)]
         if !system.isEmpty {
@@ -289,9 +288,9 @@ actor LLMService {
 
     func deepseekBalance(key: String, baseURL: String) async throws -> BalanceResult {
         guard !key.isEmpty else { throw LLMError.noKey }
-        var base = baseURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-        if base.hasSuffix("/v1") { base.removeLast(3) }
-        guard let url = URL(string: base + "/user/balance") else { throw LLMError.badURL }
+        guard let url = LLMService.balanceEndpoint(baseURL) else {
+            throw LLMError.badURL
+        }
 
         var req = URLRequest(url: url)
         req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
@@ -311,6 +310,131 @@ actor LLMService {
                 toppedUp: b["topped_up_balance"] as? String ?? "-"))
         }
         return BalanceResult(available: avail, infos: infos)
+    }
+
+    // MARK: 端点构造（统一处理 /v1 与完整 URL）
+
+    private static func trim(_ s: String) -> String {
+        var b = s.trimmingCharacters(in: .whitespacesAndNewlines)
+        while b.hasSuffix("/") { b.removeLast() }
+        return b
+    }
+
+    static func openAIEndpoint(_ raw: String) -> URL? {
+        let b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/chat/completions") { return URL(string: b) }
+        if b.hasSuffix("/v1") || b.contains("/v1/") {
+            return URL(string: b + "/chat/completions")
+        }
+        return URL(string: b + "/v1/chat/completions")
+    }
+
+    static func openAIModelsEndpoint(_ raw: String) -> URL? {
+        let b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/models") { return URL(string: b) }
+        if b.hasSuffix("/v1") || b.contains("/v1/") {
+            return URL(string: b + "/models")
+        }
+        return URL(string: b + "/v1/models")
+    }
+
+    static func anthropicEndpoint(_ raw: String) -> URL? {
+        var b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/messages") { return URL(string: b) }
+        if b.hasSuffix("/v1") { b.removeLast(3) }
+        return URL(string: b + "/v1/messages")
+    }
+
+    static func anthropicModelsEndpoint(_ raw: String) -> URL? {
+        var b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/v1") { b.removeLast(3) }
+        return URL(string: b + "/v1/models?limit=100")
+    }
+
+    static func geminiEndpoint(_ raw: String, _ model: String, _ key: String) -> URL? {
+        var b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/v1beta") { b.removeLast(7) }
+        let m = model.replacingOccurrences(of: "models/", with: "")
+        return URL(string: "\(b)/v1beta/models/\(m):generateContent?key=\(key)")
+    }
+
+    static func geminiModelsEndpoint(_ raw: String, _ key: String) -> URL? {
+        var b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/v1beta") { b.removeLast(7) }
+        return URL(string: "\(b)/v1beta/models?key=\(key)&pageSize=200")
+    }
+
+    static func balanceEndpoint(_ raw: String) -> URL? {
+        var b = trim(raw)
+        guard !b.isEmpty else { return nil }
+        if b.hasSuffix("/v1") { b.removeLast(3) }
+        return URL(string: b + "/user/balance")
+    }
+
+    // MARK: 拉取可用模型
+
+    func fetchModels(provider: Provider, key: String) async throws -> [String] {
+        guard !key.isEmpty else { throw LLMError.noKey }
+
+        switch provider.kind {
+        case .openAI:
+            guard let u = Self.openAIModelsEndpoint(provider.baseURL) else {
+                throw LLMError.badURL
+            }
+            var r = URLRequest(url: u)
+            r.timeoutInterval = 25
+            r.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            let (d, resp) = try await session.data(for: r)
+            try checkHTTP(resp, d)
+            guard let obj = try JSONSerialization.jsonObject(with: d) as? [String: Any]
+            else { throw LLMError.decode("models 非 JSON") }
+            let arr = (obj["data"] as? [[String: Any]])
+                ?? (obj["models"] as? [[String: Any]]) ?? []
+            let ids = arr.compactMap { ($0["id"] as? String) ?? ($0["name"] as? String) }
+            if ids.isEmpty {
+                throw LLMError.decode("返回里没有模型字段")
+            }
+            return ids.sorted()
+
+        case .anthropic:
+            guard let u = Self.anthropicModelsEndpoint(provider.baseURL) else {
+                throw LLMError.badURL
+            }
+            var r = URLRequest(url: u)
+            r.timeoutInterval = 25
+            r.setValue(key, forHTTPHeaderField: "x-api-key")
+            r.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            let (d, resp) = try await session.data(for: r)
+            try checkHTTP(resp, d)
+            guard let obj = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let arr = obj["data"] as? [[String: Any]] else {
+                throw LLMError.decode("models 结构异常")
+            }
+            return arr.compactMap { $0["id"] as? String }.sorted()
+
+        case .gemini:
+            guard let u = Self.geminiModelsEndpoint(provider.baseURL, key) else {
+                throw LLMError.badURL
+            }
+            var r = URLRequest(url: u)
+            r.timeoutInterval = 25
+            let (d, resp) = try await session.data(for: r)
+            try checkHTTP(resp, d)
+            guard let obj = try JSONSerialization.jsonObject(with: d) as? [String: Any],
+                  let arr = obj["models"] as? [[String: Any]] else {
+                throw LLMError.decode("models 结构异常")
+            }
+            return arr.compactMap { ($0["name"] as? String)?
+                .replacingOccurrences(of: "models/", with: "") }
+                .filter { !$0.contains("embedding") }
+                .sorted()
+        }
     }
 
     // MARK: 工具

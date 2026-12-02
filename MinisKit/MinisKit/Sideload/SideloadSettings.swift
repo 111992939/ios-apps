@@ -17,7 +17,7 @@ struct SideloadSettingsView: View {
             diagSection
             aboutSection
         }
-        .navigationTitle("设置")
+        .navigationTitle("签名后端")
         .fileImporter(isPresented: $showProv,
                       allowedContentTypes: [provType]) { result in
             handleProv(result)

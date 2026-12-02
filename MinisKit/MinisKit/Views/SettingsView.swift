@@ -71,7 +71,7 @@ struct SettingsView: View {
                     row("版本", Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")
                 }
             }
-            .navigationTitle("设置")
+            .navigationTitle("模型与密钥")
             .sheet(item: $editing) { p in
                 ProviderEditor(provider: p)
                     .environmentObject(st)
@@ -111,12 +111,18 @@ struct SettingsView: View {
 
 // MARK: - Provider 编辑器
 
+@MainActor
 struct ProviderEditor: View {
     @EnvironmentObject var st: AppState
     @Environment(\.dismiss) private var dismiss
 
     @State private var p: Provider
-    @State private var key: String = ""
+    @State private var key = ""
+    @State private var models: [String] = []
+    @State private var loading = false
+    @State private var msg: String?
+    @State private var msgIsError = false
+    @State private var showModels = false
 
     init(provider: Provider) {
         _p = State(initialValue: provider)
@@ -125,49 +131,209 @@ struct ProviderEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section("基本信息") {
-                    TextField("名称", text: $p.name)
-                    Picker("协议", selection: $p.kind) {
-                        ForEach(ProviderKind.allCases) { k in
-                            Text(k.label).tag(k)
-                        }
-                    }
-                    TextField("Base URL", text: $p.baseURL)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                    TextField("模型", text: $p.model)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                }
-
-                Section("API Key") {
-                    SecureField("sk-…", text: $key)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    Text("存于系统 Keychain，不写入 UserDefaults")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-
-                Section {
-                    Button("保存") { save() }
-                    if st.providers.contains(where: { $0.id == p.id }) {
-                        Button("删除", role: .destructive) {
-                            st.removeProvider(p)
-                            dismiss()
-                        }
-                    }
-                }
+                protocolSection
+                addressSection
+                keySection
+                modelSection
+                actionSection
             }
-            .navigationTitle(p.name)
+            .navigationTitle(p.name.isEmpty ? "模型配置" : p.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("取消") { dismiss() }
                 }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("保存") { save() }.fontWeight(.semibold)
+                }
             }
+            .sheet(isPresented: $showModels) { modelSheet }
             .onAppear { key = st.apiKey(for: p) }
         }
+    }
+
+    // MARK: 分区
+
+    @ViewBuilder
+    private var protocolSection: some View {
+        Section {
+            Picker("协议", selection: $p.kind) {
+                ForEach(ProviderKind.allCases) { k in
+                    Text(k.label).tag(k)
+                }
+            }
+            .onChange(of: p.kind) { _, k in applyDefaults(k) }
+
+            TextField("显示名称", text: $p.name)
+        } header: {
+            Text("协议")
+        } footer: {
+            Text(kindHint)
+        }
+    }
+
+    @ViewBuilder
+    private var addressSection: some View {
+        Section {
+            TextField("https://api.deepseek.com", text: $p.baseURL)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+        } header: {
+            Text("接口地址")
+        } footer: {
+            Text("只填域名即可，会自动补 /v1；也可以直接粘贴完整端点。")
+        }
+    }
+
+    @ViewBuilder
+    private var keySection: some View {
+        Section {
+            SecureField("sk-…", text: $key)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+
+            Button {
+                Task { await testConnection() }
+            } label: {
+                HStack {
+                    Label("测试并拉取模型", systemImage: "bolt.horizontal.circle")
+                    Spacer()
+                    if loading { ProgressView() }
+                }
+            }
+            .disabled(loading)
+
+            if let m = msg {
+                Text(m)
+                    .font(.caption)
+                    .foregroundStyle(msgIsError ? .red : .green)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("API Key")
+        } footer: {
+            Text("存于系统 Keychain，不写入 UserDefaults。")
+        }
+    }
+
+    @ViewBuilder
+    private var modelSection: some View {
+        Section {
+            HStack {
+                TextField("模型名", text: $p.model)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                if !models.isEmpty {
+                    Button("选择") { showModels = true }
+                        .font(.footnote)
+                }
+            }
+            if !models.isEmpty {
+                Text("已获取 \(models.count) 个模型")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text("模型")
+        } footer: {
+            Text("先填 Key 点上面的按钮拉取，或直接手填。")
+        }
+    }
+
+    @ViewBuilder
+    private var actionSection: some View {
+        Section {
+            if st.providers.contains(where: { $0.id == p.id }) {
+                Button("删除这个配置", role: .destructive) {
+                    st.removeProvider(p)
+                    dismiss()
+                }
+            }
+        }
+    }
+
+    private var modelSheet: some View {
+        NavigationStack {
+            List(models, id: \.self) { m in
+                Button {
+                    p.model = m
+                    showModels = false
+                } label: {
+                    HStack {
+                        Text(m).foregroundStyle(.primary)
+                        Spacer()
+                        if m == p.model {
+                            Image(systemName: "checkmark").foregroundStyle(.tint)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("选择模型")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("关闭") { showModels = false }
+                }
+            }
+        }
+    }
+
+    // MARK: 逻辑
+
+    private var kindHint: String {
+        switch p.kind {
+        case .openAI:
+            return "兼容 OpenAI 协议的服务：DeepSeek、Moonshot、硅基流动、通义、Ollama 等。填对应的域名即可。"
+        case .anthropic:
+            return "Anthropic 官方接口，Base URL 一般是 https://api.anthropic.com"
+        case .gemini:
+            return "Google AI Studio 的 Gemini 接口。"
+        }
+    }
+
+    private func applyDefaults(_ k: ProviderKind) {
+        let known = ["DeepSeek", "Moonshot", "硅基流动", "通义千问",
+                     "本地 Ollama", "Claude", "Gemini", "OpenAI 兼容"]
+        guard p.name.isEmpty || known.contains(p.name) else { return }
+        switch k {
+        case .openAI:
+            p.name = "OpenAI 兼容"
+            if p.baseURL.isEmpty || p.baseURL.contains("anthropic")
+                || p.baseURL.contains("googleapis") {
+                p.baseURL = "https://api.openai.com"
+                p.model = "gpt-4o-mini"
+            }
+        case .anthropic:
+            p.name = "Claude"
+            p.baseURL = "https://api.anthropic.com"
+            p.model = "claude-sonnet-4-20250514"
+        case .gemini:
+            p.name = "Gemini"
+            p.baseURL = "https://generativelanguage.googleapis.com"
+            p.model = "gemini-2.0-flash"
+        }
+        models = []
+        msg = nil
+    }
+
+    private func testConnection() async {
+        loading = true
+        msg = nil
+        msgIsError = false
+        do {
+            let list = try await LLMService.shared.fetchModels(provider: p, key: key)
+            models = list
+            msg = "连接成功，共 \(list.count) 个模型"
+            msgIsError = false
+            if !list.contains(p.model), let first = list.first {
+                p.model = first
+            }
+        } catch {
+            msg = error.localizedDescription
+            msgIsError = true
+            models = []
+        }
+        loading = false
     }
 
     private func save() {

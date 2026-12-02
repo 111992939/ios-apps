@@ -1,0 +1,198 @@
+import SwiftUI
+import Combine
+
+/// 用户可调偏好，存 UserDefaults
+@MainActor
+final class Prefs: ObservableObject {
+    static let shared = Prefs()
+    private let d = UserDefaults.standard
+
+    /// 0 跟随系统 / 1 浅色 / 2 深色
+    @Published var appearance: Int {
+        didSet { d.set(appearance, forKey: "pref.appearance") }
+    }
+    @Published var chatFontSize: Double {
+        didSet { d.set(chatFontSize, forKey: "pref.chatFont") }
+    }
+    @Published var codeFontSize: Double {
+        didSet { d.set(codeFontSize, forKey: "pref.codeFont") }
+    }
+    @Published var maxRounds: Int {
+        didSet { d.set(maxRounds, forKey: "pref.maxRounds") }
+    }
+    /// 模型调用 open_url 时是否自动弹窗
+    @Published var autoOpenWeb: Bool {
+        didSet { d.set(autoOpenWeb, forKey: "pref.autoWeb") }
+    }
+    /// 发送消息后是否自动收起键盘
+    @Published var dismissAfterSend: Bool {
+        didSet { d.set(dismissAfterSend, forKey: "pref.dismissAfterSend") }
+    }
+    /// 控制台字号
+    @Published var consoleFontSize: Double {
+        didSet { d.set(consoleFontSize, forKey: "pref.consoleFont") }
+    }
+
+    init() {
+        appearance = d.object(forKey: "pref.appearance") as? Int ?? 0
+        chatFontSize = d.object(forKey: "pref.chatFont") as? Double ?? 16
+        codeFontSize = d.object(forKey: "pref.codeFont") as? Double ?? 12.5
+        maxRounds = d.object(forKey: "pref.maxRounds") as? Int ?? 8
+        autoOpenWeb = d.object(forKey: "pref.autoWeb") as? Bool ?? true
+        dismissAfterSend = d.object(forKey: "pref.dismissAfterSend") as? Bool ?? true
+        consoleFontSize = d.object(forKey: "pref.consoleFont") as? Double ?? 12
+    }
+
+    var colorScheme: ColorScheme? {
+        switch appearance {
+        case 1: return .light
+        case 2: return .dark
+        default: return nil
+        }
+    }
+
+    func resetAll() {
+        appearance = 0
+        chatFontSize = 16
+        codeFontSize = 12.5
+        maxRounds = 8
+        autoOpenWeb = true
+        dismissAfterSend = true
+        consoleFontSize = 12
+    }
+}
+
+// MARK: - 偏好设置页
+
+@MainActor
+struct PreferencesView: View {
+    @ObservedObject private var prefs = Prefs.shared
+    @EnvironmentObject private var ai: AppState
+    @EnvironmentObject private var sideload: SideloadStore
+
+    @State private var confirmClearChat = false
+    @State private var confirmClearWork = false
+    @State private var workSize = ""
+
+    var body: some View {
+        Form {
+            Section("主题") {
+                Picker("外观", selection: $prefs.appearance) {
+                    Text("跟随系统").tag(0)
+                    Text("浅色").tag(1)
+                    Text("深色").tag(2)
+                }
+                .pickerStyle(.segmented)
+            }
+
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("对话字号")
+                        Spacer()
+                        Text("\(Int(prefs.chatFontSize)) pt")
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $prefs.chatFontSize, in: 13...22, step: 1)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("控制台字号")
+                        Spacer()
+                        Text(String(format: "%.1f pt", prefs.consoleFontSize))
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $prefs.consoleFontSize, in: 10...18, step: 0.5)
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack {
+                        Text("代码字号")
+                        Spacer()
+                        Text(String(format: "%.1f pt", prefs.codeFontSize))
+                            .foregroundStyle(.secondary)
+                    }
+                    Slider(value: $prefs.codeFontSize, in: 10...20, step: 0.5)
+                }
+            } header: {
+                Text("字号")
+            }
+
+            Section {
+                Stepper("工具最多 \(prefs.maxRounds) 轮",
+                        value: $prefs.maxRounds, in: 1...20)
+                Toggle("模型打开网页时自动弹窗", isOn: $prefs.autoOpenWeb)
+                Toggle("发送后自动收起键盘", isOn: $prefs.dismissAfterSend)
+            } header: {
+                Text("对话行为")
+            } footer: {
+                Text("工具轮数越多，模型能连续执行的步骤越多，但耗时和 token 也越多。")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmClearChat = true
+                } label: {
+                    Label("清空对话记录", systemImage: "trash")
+                }
+
+                Button(role: .destructive) {
+                    confirmClearWork = true
+                } label: {
+                    HStack {
+                        Label("清空工作区文件", systemImage: "folder.badge.minus")
+                        Spacer()
+                        Text(workSize).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            } header: {
+                Text("数据")
+            }
+
+            Section {
+                Button("恢复默认设置") {
+                    prefs.resetAll()
+                }
+            }
+        }
+        .navigationTitle("偏好设置")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { measureWork() }
+        .alert("清空对话记录？", isPresented: $confirmClearChat) {
+            Button("清空", role: .destructive) { ai.clearChat() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("只清除聊天内容，不影响模型配置与文件。")
+        }
+        .alert("清空工作区？", isPresented: $confirmClearWork) {
+            Button("清空", role: .destructive) { clearWork() }
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("会删除 work/ 下所有文件，包括生成的网页。不可恢复。")
+        }
+    }
+
+    private func measureWork() {
+        let root = ToolRunnerWorkRoot.url
+        var total = 0
+        if let en = FileManager.default.enumerator(
+            at: root, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let f as URL in en {
+                total += (try? f.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            }
+        }
+        workSize = total > 1024
+            ? String(format: "%.1f KB", Double(total) / 1024)
+            : "\(total) B"
+    }
+
+    private func clearWork() {
+        let fm = FileManager.default
+        let root = ToolRunnerWorkRoot.url
+        if let items = try? fm.contentsOfDirectory(at: root,
+                                                   includingPropertiesForKeys: nil) {
+            for i in items { try? fm.removeItem(at: i) }
+        }
+        measureWork()
+        ai.append(.system("工作区已清空"))
+    }
+}

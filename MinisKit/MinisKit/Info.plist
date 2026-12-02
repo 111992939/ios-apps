@@ -20,8 +20,24 @@
     <string>1.0</string>
     <key>CFBundleVersion</key>
     <string>1</string>
+    <key>CFBundleSupportedPlatforms</key>
+    <array>
+        <string>iPhoneOS</string>
+    </array>
+    <key>MinimumOSVersion</key>
+    <string>17.0</string>
+    <key>UIDeviceFamily</key>
+    <array>
+        <integer>1</integer>
+    </array>
+    <key>UIRequiredDeviceCapabilities</key>
+    <array>
+        <string>arm64</string>
+    </array>
     <key>LSRequiresIPhoneOS</key>
     <true/>
+    <key>NSAccentColorName</key>
+    <string>AccentColor</string>
 
     <key>UILaunchScreen</key>
     <dict>
@@ -32,6 +48,8 @@
     <array>
         <string>UIInterfaceOrientationPortrait</string>
     </array>
+    <key>UIUserInterfaceStyle</key>
+    <string>Automatic</string>
 
     <key>UIFileSharingEnabled</key>
     <true/>
@@ -87,7 +105,7 @@
             <key>CFBundleTypeName</key>
             <string>iOS App Archive</string>
             <key>LSHandlerRank</key>
-            <string>Alternate</string>
+            <string>Owner</string>
             <key>LSItemContentTypes</key>
             <array>
                 <string>com.apple.itunes.ipa</string>

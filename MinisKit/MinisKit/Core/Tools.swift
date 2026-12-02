@@ -94,7 +94,18 @@ actor ToolRunner {
 
         ToolSpec(name: "subagent_list",
                  description: "列出所有子 agent 任务及其状态。",
-                 parameters: [:], required: [])
+                 parameters: [:], required: []),
+
+        ToolSpec(name: "open_url",
+                 description: "在 App 内置浏览器中打开网页给用户看（会弹出面板）。适合展示你生成的页面、查到的资料。",
+                 parameters: ["url": ["type": "string", "description": "完整网址"]],
+                 required: ["url"]),
+
+        ToolSpec(name: "web_read",
+                 description: "抓取网页并返回去掉标签后的正文（最多 8000 字）。用于阅读文章、文档、搜索结果。",
+                 parameters: ["url": ["type": "string"],
+                              "max_chars": ["type": "integer", "description": "默认 8000"]],
+                 required: ["url"])
     ]
 
     /// 全部工具 = 基础 + 记忆 + 技能 + 系统
@@ -229,6 +240,21 @@ actor ToolRunner {
 
         case "subagent_list":
             return await listSubs()
+
+        case "open_url":
+            let u = args["url"] as? String ?? ""
+            guard !u.isEmpty else { return "error: 缺少 url" }
+            let allow = await MainActor.run {
+                UserDefaults.standard.object(forKey: "pref.autoWeb") as? Bool ?? true
+            }
+            if allow {
+                await MainActor.run { BrowserBus.shared.open(u) }
+                return "已在内置浏览器打开：\(u)"
+            }
+            return "网页地址：\(u)（自动弹窗已关闭，用户可在浏览器页手动打开）"
+
+        case "web_read":
+            return await webRead(args)
 
         default:
             return "error: 未知工具 \(name)"
@@ -367,6 +393,55 @@ actor ToolRunner {
         } catch {
             return "error: \(error.localizedDescription)"
         }
+    }
+
+    // MARK: 网页
+
+    private func webRead(_ args: [String: Any]) async -> String {
+        guard let raw = args["url"] as? String,
+              var s = raw.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed),
+              let u = URL(string: s) else {
+            return "error: url 无效"
+        }
+        _ = s
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 30
+        req.setValue(
+            "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15",
+            forHTTPHeaderField: "User-Agent")
+
+        do {
+            let (d, resp) = try await URLSession.shared.data(for: req)
+            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+            guard let html = String(data: d, encoding: .utf8) else {
+                return "error: 无法解码（HTTP \(code)）"
+            }
+            let limit = args["max_chars"] as? Int ?? 8000
+            let text = Self.stripHTML(html)
+            return "HTTP \(code)\n\(String(text.prefix(limit)))"
+        } catch {
+            return "error: \(error.localizedDescription)"
+        }
+    }
+
+    static func stripHTML(_ html: String) -> String {
+        var s = html
+        let patterns: [(String, String)] = [
+            ("<script[^>]*>[\\s\\S]*?</script>", " "),
+            ("<style[^>]*>[\\s\\S]*?</style>", " "),
+            ("<!--[\\s\\S]*?-->", " "),
+            ("<[^>]+>", " ")
+        ]
+        for (pat, rep) in patterns {
+            s = s.replacingOccurrences(of: pat, with: rep,
+                                       options: .regularExpression)
+        }
+        let entities = ["&nbsp;": " ", "&amp;": "&", "&lt;": "<",
+                        "&gt;": ">", "&quot;": "\"", "&#39;": "'"]
+        for (k, v) in entities { s = s.replacingOccurrences(of: k, with: v) }
+        s = s.replacingOccurrences(of: "\\s+", with: " ",
+                                   options: .regularExpression)
+        return s.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: 子 agent

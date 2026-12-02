@@ -24,12 +24,29 @@ struct MinisKitApp: App {
                         RenewalScheduler.scheduleNext()
                     }
                 }
+                .onOpenURL { handleIncoming($0) }
+        }
+    }
+
+    /// 从「文件」App 或分享菜单打开 IPA
+    private func handleIncoming(_ url: URL) {
+        guard url.pathExtension.lowercased() == "ipa" else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        do {
+            let (info, _) = try SideloadStore.shared.importIPA(from: url)
+            SideloadStore.shared.log(.success, "已接收 \(info.name)，去「侧载」页点安装")
+        } catch {
+            SideloadStore.shared.log(.error, error.localizedDescription)
         }
     }
 }
 
+@MainActor
 struct RootTabView: View {
     @State private var tab = 0
+    @StateObject private var browser = BrowserBus.shared
+    @StateObject private var prefs = Prefs.shared
 
     var body: some View {
         TabView(selection: $tab) {
@@ -54,6 +71,10 @@ struct RootTabView: View {
             NavigationStack { LibraryView() }
                 .tabItem { Label("侧载", systemImage: "shippingbox.fill") }
                 .tag(4)
+        }
+        .preferredColorScheme(prefs.colorScheme)
+        .sheet(item: $browser.target) { t in
+            WebSheet(target: t)
         }
     }
 }
@@ -96,6 +117,15 @@ struct SettingsHubView: View {
                             Text(sideload.config.mode.label)
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                    }
+                }
+
+                NavigationLink {
+                    PreferencesView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("slider.horizontal.3", .blue)
+                        Text("偏好设置")
                     }
                 }
 

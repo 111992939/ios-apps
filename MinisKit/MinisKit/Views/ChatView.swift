@@ -12,11 +12,14 @@ final class ChatEngine: ObservableObject {
     工作区根目录 work/，用户可在「代码」页编辑并预览你写的文件。
 
     规则：
-    1. 生成网页用 fs_write 写完整 HTML，放 work/ 下。
-    2. 需要数据用 http_request 或 console_exec curl。
-    3. 计算/JSON 处理用 js_eval 或 python_exec。
-    4. 回答简洁，中文优先。
-    5. 不要假装执行了未调用工具的操作。
+    1. 生成网页用 fs_write 写完整 HTML，放 work/ 下；写完后用 open_url 打开给用户预览。
+    2. 需要资料用 web_read 读正文，用 http_request 调接口。
+    3. 计算、批量文本处理、JSON 用 python_exec 或 js_eval。
+    4. 要在设备上执行命令用 console_exec（支持 ls/cat/grep/sed/curl 等 34 条）。
+    5. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
+       直接调用 spawn_subagent 派发，不要问用户要不要派；之后用 subagent_wait 收结果。
+    6. 回答简洁，中文优先。
+    7. 不要假装执行了未调用工具的操作。
     """
 
     func send(_ st: AppState) {
@@ -45,7 +48,8 @@ final class ChatEngine: ObservableObject {
 
     private func loop(_ st: AppState, provider p: Provider) async {
         let key = st.apiKey(for: p)
-        for round in 0..<8 {
+        let maxRounds = UserDefaults.standard.object(forKey: "pref.maxRounds") as? Int ?? 8
+        for round in 0..<max(1, maxRounds) {
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
             do {
                 let reply = try await LLMService.shared.chat(
@@ -116,7 +120,7 @@ struct ChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
-        .navigationTitle(st.current?.name ?? "MinisKit")
+        .navigationTitle(hasKey ? (st.current?.name ?? "MinisKit") : "MinisKit")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
@@ -175,14 +179,15 @@ struct ChatView: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
 
-            if st.providers.isEmpty || st.apiKey(for: st.current ?? Provider()).isEmpty {
-                Button {
-                    UIApplication.shared.open(URL(string: UIApplication.openSettingsURLString)!)
+            if !hasKey {
+                NavigationLink {
+                    SettingsHubView()
                 } label: {
                     Label("先去配置模型", systemImage: "gearshape")
                         .font(.footnote)
                 }
-                .buttonStyle(.bordered)
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.capsule)
                 .padding(.top, 4)
             }
         }
@@ -233,10 +238,15 @@ struct ChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .background(.bar)
+        .background(.ultraThinMaterial)
         .overlay(alignment: .top) {
             Divider()
         }
+    }
+
+    private var hasKey: Bool {
+        guard let p = st.current else { return false }
+        return !st.apiKey(for: p).isEmpty
     }
 
     private var canSend: Bool {
@@ -247,6 +257,7 @@ struct ChatView: View {
 // MARK: - 气泡
 
 struct MessageRow: View {
+    @AppStorage("pref.chatFont") private var font: Double = 16
     let msg: ChatMessage
 
     var body: some View {
@@ -255,6 +266,7 @@ struct MessageRow: View {
             HStack {
                 Spacer(minLength: 50)
                 Text(msg.text)
+                    .font(.system(size: font))
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
                     .background(Color.accentColor.opacity(0.16),
@@ -266,6 +278,7 @@ struct MessageRow: View {
             VStack(alignment: .leading, spacing: 6) {
                 if !msg.text.isEmpty {
                     Text(msg.text)
+                        .font(.system(size: font))
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }

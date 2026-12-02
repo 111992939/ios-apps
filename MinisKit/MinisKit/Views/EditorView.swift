@@ -15,10 +15,13 @@ struct EditorView: View {
     @State private var text = ""
     @State private var dirty = false
     @State private var showPreview = false
-    @State private var previewURL: URL?
+    @State private var previewSrc: WebView.Source = .html("")
+    @State private var previewTitle = ""
     @State private var showNewFile = false
     @State private var newName = ""
     @State private var showBrowser = false
+    @State private var showAPI = false
+    @AppStorage("pref.codeFont") private var codeFont: Double = 12.5
 
     var body: some View {
         Group {
@@ -41,7 +44,7 @@ struct EditorView: View {
                 if currentPath != nil {
                     Section("编辑：\(currentPath!)") {
                         TextEditor(text: $text)
-                            .font(.system(.body, design: .monospaced))
+                            .font(.system(size: codeFont, design: .monospaced))
                             .frame(minHeight: 320)
                             .onChange(of: text) { _, _ in dirty = true }
                     }
@@ -61,6 +64,22 @@ struct EditorView: View {
                         Button {
                             showBrowser = true
                         } label: { Label("浏览器", systemImage: "globe") }
+                        Button {
+                            showAPI = true
+                        } label: { Label("API 调试", systemImage: "network") }
+                        Button {
+                            if let f = PreviewKit.formatJSON(text) {
+                                text = f
+                                dirty = true
+                            }
+                        } label: {
+                            Label("格式化 JSON", systemImage: "text.alignleft")
+                        }
+                        Button {
+                            UIPasteboard.general.string = text
+                        } label: {
+                            Label("复制全文", systemImage: "doc.on.doc")
+                        }
                         Divider()
                         Button(role: .destructive) {
                             reload()
@@ -70,7 +89,10 @@ struct EditorView: View {
             }
             .onAppear(perform: reload)
             .sheet(isPresented: $showPreview) {
-                if let u = previewURL { PreviewSheet(url: u) }
+                PreviewSheet(source: previewSrc, title: previewTitle)
+            }
+            .fullScreenCover(isPresented: $showAPI) {
+                APIDebugView()
             }
             .fullScreenCover(isPresented: $showBrowser) {
                 NavigationStack {
@@ -174,11 +196,9 @@ struct EditorView: View {
     }
 
     private func preview() {
-        if dirty { save() }
         guard let p = currentPath else { return }
-        let u = ToolRunnerWorkRoot.url.appendingPathComponent(
-            p.hasPrefix("/") ? String(p.dropFirst()) : p)
-        previewURL = u
+        previewSrc = PreviewKit.source(for: p, text: text)
+        previewTitle = (p as NSString).lastPathComponent
         showPreview = true
     }
 
@@ -198,20 +218,20 @@ struct EditorView: View {
 // MARK: - 预览
 
 struct PreviewSheet: View {
-    let url: URL
-    @State private var loading = false
+    let source: WebView.Source
+    let title: String
+    @State private var loading = true
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
             ZStack {
-                WebView(source: .file(url), loading: $loading)
+                WebView(source: source, loading: $loading)
                 if loading { ProgressView() }
             }
-            .navigationTitle(url.lastPathComponent)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                KeyboardDoneBar { dismissKeyboard() }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                 }

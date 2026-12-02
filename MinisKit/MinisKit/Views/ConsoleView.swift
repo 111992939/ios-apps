@@ -5,6 +5,7 @@ struct ConsoleView: View {
     @StateObject private var con = Console.shared
     @State private var input = ""
     @FocusState private var focused: Bool
+    @AppStorage("pref.consoleFont") private var conFont: Double = 12
 
     var body: some View {
         VStack(spacing: 0) {
@@ -13,7 +14,7 @@ struct ConsoleView: View {
                     LazyVStack(alignment: .leading, spacing: 2) {
                         ForEach(con.lines) { l in
                             Text(l.text.isEmpty ? " " : l.text)
-                                .font(.system(size: 12, design: .monospaced))
+                                .font(.system(size: conFont, design: .monospaced))
                                 .foregroundStyle(color(l.kind))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
@@ -21,9 +22,10 @@ struct ConsoleView: View {
                         }
                         Color.clear.frame(height: 1).id("end")
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
                 }
+                .background(Color(red: 0.055, green: 0.063, blue: 0.086))
                 .onChange(of: con.lines.count) { _, _ in
                     withAnimation { proxy.scrollTo("end", anchor: .bottom) }
                 }
@@ -34,11 +36,14 @@ struct ConsoleView: View {
             HStack(spacing: 6) {
                 Text(con.cwd)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(.tint)
+                    .foregroundStyle(Color(red: 0.49, green: 0.91, blue: 0.53))
                     .lineLimit(1)
-                Text("$").font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary)
+                Text("$")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundStyle(Color(red: 0.49, green: 0.91, blue: 0.53))
                 TextField("命令…", text: $input)
                     .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(Color(red: 0.93, green: 0.95, blue: 0.96))
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
                     .focused($focused)
@@ -51,7 +56,12 @@ struct ConsoleView: View {
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 8)
-            .background(.bar)
+            .background(Color(red: 0.086, green: 0.098, blue: 0.125))
+            .overlay(alignment: .top) {
+                Rectangle()
+                    .fill(Color.white.opacity(0.08))
+                    .frame(height: 0.5)
+            }
         }
         .navigationTitle("控制台")
         .navigationBarTitleDisplayMode(.inline)
@@ -86,9 +96,9 @@ struct ConsoleView: View {
 
     private func color(_ k: ConsoleLine.Kind) -> Color {
         switch k {
-        case .input:  return .primary
-        case .output: return .primary.opacity(0.85)
-        case .error:  return .red
+        case .input:  return Color(red: 0.49, green: 0.91, blue: 0.53)   // 亮绿
+        case .output: return Color(red: 0.80, green: 0.83, blue: 0.86)   // 浅灰
+        case .error:  return Color(red: 1.00, green: 0.48, blue: 0.45)   // 珊瑚红
         }
     }
 

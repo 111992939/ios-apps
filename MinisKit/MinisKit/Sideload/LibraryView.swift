@@ -111,7 +111,7 @@ struct AppRow: View {
     var body: some View {
         HStack(spacing: 12) {
             icon
-                .frame(width: 48, height: 48)
+                .frame(width: 52, height: 52)
                 .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
 
             VStack(alignment: .leading, spacing: 3) {
@@ -119,6 +119,9 @@ struct AppRow: View {
                 Text("\(app.version) · \(app.bundleID)")
                     .font(.caption2).foregroundStyle(.secondary)
                     .lineLimit(1)
+                progressBar
+                    .padding(.top, 1)
+
                 HStack(spacing: 6) {
                     Text(RemainingBadge.text(app))
                         .font(.caption2.weight(.medium))
@@ -170,6 +173,18 @@ struct AppRow: View {
                 } label: { Label("复制错误信息", systemImage: "doc.on.doc") }
             }
         }
+    }
+
+    private var progressBar: some View {
+        let ratio = max(0, min(1, app.remaining / (7 * 86400)))
+        return GeometryReader { g in
+            ZStack(alignment: .leading) {
+                Capsule().fill(Color(.tertiarySystemFill))
+                Capsule().fill(RemainingBadge.color(app))
+                    .frame(width: max(2, g.size.width * ratio))
+            }
+        }
+        .frame(height: 3)
     }
 
     @ViewBuilder

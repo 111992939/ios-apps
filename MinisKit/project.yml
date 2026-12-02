@@ -20,12 +20,12 @@ targets:
       - path: MinisKit
         excludes:
           - "Info.plist"
-    info:
-      path: MinisKit/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit
         INFOPLIST_FILE: MinisKit/Info.plist
+        # 关键：禁止 Xcode 重新生成 Info.plist，否则自定义键会被覆盖
+        GENERATE_INFOPLIST_FILE: NO
         TARGETED_DEVICE_FAMILY: "1"
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
