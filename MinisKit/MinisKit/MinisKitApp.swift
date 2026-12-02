@@ -28,16 +28,49 @@ struct MinisKitApp: App {
         }
     }
 
-    /// 从「文件」App 或分享菜单打开 IPA
+    /// 从「文件」App 或分享菜单打开 IPA / 证书
     private func handleIncoming(_ url: URL) {
-        guard url.pathExtension.lowercased() == "ipa" else { return }
+        let ext = url.pathExtension.lowercased()
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let (info, _) = try SideloadStore.shared.importIPA(from: url)
-            SideloadStore.shared.log(.success, "已接收 \(info.name)，去「侧载」页点安装")
-        } catch {
-            SideloadStore.shared.log(.error, error.localizedDescription)
+
+        let store = SideloadStore.shared
+        let name = url.deletingPathExtension().lastPathComponent
+
+        switch ext {
+        case "ipa":
+            do {
+                let (info, _) = try store.importIPA(from: url)
+                store.log(.success, "已接收 \(info.name)，去「侧载」页点安装")
+            } catch {
+                store.log(.error, error.localizedDescription)
+            }
+
+        case "p12", "pfx":
+            guard let d = try? Data(contentsOf: url) else {
+                store.log(.error, "读取 p12 失败")
+                return
+            }
+            do {
+                try store.addProfile(p12: d, provision: nil, name: name)
+                store.log(.info, "接着导入 .mobileprovision 完成配对")
+            } catch {
+                store.log(.error, error.localizedDescription)
+            }
+
+        case "mobileprovision", "provisionprofile":
+            guard let d = try? Data(contentsOf: url) else {
+                store.log(.error, "读取描述文件失败")
+                return
+            }
+            do {
+                try store.addProfile(p12: nil, provision: d, name: name)
+            } catch {
+                store.log(.error, error.localizedDescription)
+            }
+
+        default:
+            break
         }
     }
 }

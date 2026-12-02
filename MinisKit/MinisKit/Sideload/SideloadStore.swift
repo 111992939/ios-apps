@@ -230,11 +230,38 @@ final class SideloadStore: ObservableObject {
             team = parsed.team
             expiry = parsed.expiry
         }
-        profiles.append(SigningProfile(name: name, p12Path: p12Path,
-                                       provisionPath: provPath,
-                                       teamID: team, expiresAt: expiry))
+
+        // 如果已有「只有一半」的配置，就合并，而不是新增一条
+        var merged = false
+        if p12 != nil {
+            if let i = profiles.lastIndex(where: {
+                $0.p12Path.isEmpty && !$0.provisionPath.isEmpty
+            }) {
+                profiles[i].p12Path = p12Path
+                if !name.isEmpty { profiles[i].name = name }
+                merged = true
+            }
+        } else if provision != nil {
+            if let i = profiles.lastIndex(where: {
+                !$0.p12Path.isEmpty && $0.provisionPath.isEmpty
+            }) {
+                profiles[i].provisionPath = provPath
+                profiles[i].teamID = team
+                profiles[i].expiresAt = expiry
+                if !name.isEmpty { profiles[i].name = name }
+                merged = true
+            }
+        }
+
+        if !merged {
+            profiles.append(SigningProfile(name: name, p12Path: p12Path,
+                                           provisionPath: provPath,
+                                           teamID: team, expiresAt: expiry))
+        }
+
         save()
-        log(.success, "已导入证书 \(name)（team: \(team.isEmpty ? "?" : team)）")
+        let what = p12 != nil ? "p12" : (provision != nil ? "描述文件" : "配置")
+        log(.success, "已导入\(what)：\(name)（team: \(team.isEmpty ? "?" : team)）")
     }
 
     // MARK: 图标

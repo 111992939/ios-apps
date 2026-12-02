@@ -112,7 +112,12 @@ struct AppRow: View {
         HStack(spacing: 12) {
             icon
                 .frame(width: 52, height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(Color.primary.opacity(0.06), lineWidth: 0.5)
+                }
+                .shadow(color: .black.opacity(0.08), radius: 4, y: 2)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(app.name).font(.headline)

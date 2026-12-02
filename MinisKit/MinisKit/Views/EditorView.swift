@@ -46,6 +46,11 @@ struct EditorView: View {
                         TextEditor(text: $text)
                             .font(.system(size: codeFont, design: .monospaced))
                             .frame(minHeight: 320)
+                            .scrollContentBackground(.hidden)
+                            .padding(6)
+                            .background(Color(.secondarySystemBackground),
+                                        in: RoundedRectangle(cornerRadius: 10,
+                                                             style: .continuous))
                             .onChange(of: text) { _, _ in dirty = true }
                     }
                 }

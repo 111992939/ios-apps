@@ -188,31 +188,67 @@ struct ChatView: View {
     // MARK: 空状态
 
     private var emptyState: some View {
-        VStack(spacing: 14) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 42))
-                .foregroundStyle(.tint)
-            Text("MinisKit")
-                .font(.title2.weight(.semibold))
-            Text("能写网页、跑 Python、管子 agent、装 IPA")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
+        VStack(spacing: 18) {
+            ZStack {
+                Circle()
+                    .fill(
+                        LinearGradient(
+                            colors: [Color.accentColor.opacity(0.22),
+                                     Color.accentColor.opacity(0.04)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing)
+                    )
+                    .frame(width: 96, height: 96)
+
+                Image(systemName: "sparkles")
+                    .font(.system(size: 38, weight: .medium))
+                    .foregroundStyle(
+                        LinearGradient(
+                            colors: [Color.accentColor, Color.accentColor.opacity(0.65)],
+                            startPoint: .top,
+                            endPoint: .bottom)
+                    )
+            }
+
+            VStack(spacing: 6) {
+                Text("MinisKit")
+                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                Text("写网页 · 跑 Python · 管子 agent · 装 IPA")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
 
             if !hasKey {
                 NavigationLink {
                     SettingsHubView()
                 } label: {
-                    Label("先去配置模型", systemImage: "gearshape")
-                        .font(.footnote)
+                    Label("先去配置模型", systemImage: "gearshape.fill")
+                        .font(.footnote.weight(.medium))
                 }
                 .buttonStyle(.borderedProminent)
                 .buttonBorderShape(.capsule)
-                .padding(.top, 4)
+            } else {
+                HStack(spacing: 8) {
+                    chip("globe", "查资料")
+                    chip("chevron.left.forwardslash.chevron.right", "写代码")
+                    chip("terminal", "跑命令")
+                }
+                .padding(.top, 2)
             }
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
+        .padding(.vertical, 52)
+    }
+
+    private func chip(_ icon: String, _ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: icon).font(.system(size: 10))
+            Text(label).font(.system(size: 11))
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(Color(.secondarySystemBackground), in: Capsule())
+        .foregroundStyle(.secondary)
     }
 
     // MARK: 输入栏
@@ -287,15 +323,27 @@ struct MessageRow: View {
                 Spacer(minLength: 50)
                 Text(msg.text)
                     .font(.system(size: font))
-                    .padding(.horizontal, 13)
-                    .padding(.vertical, 9)
-                    .background(Color.accentColor.opacity(0.16),
-                                in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(
+                        LinearGradient(
+                            colors: [Color.accentColor,
+                                     Color.accentColor.opacity(0.82)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing),
+                        in: RoundedRectangle(cornerRadius: 17, style: .continuous))
                     .textSelection(.enabled)
             }
 
         case .assistant:
-            VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .top, spacing: 9) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.45))
+                    .frame(width: 3)
+                    .padding(.vertical, 2)
+
+                VStack(alignment: .leading, spacing: 6) {
                 if !msg.text.isEmpty {
                     Text(msg.text)
                         .font(.system(size: font))
@@ -311,6 +359,7 @@ struct MessageRow: View {
                     .padding(.vertical, 4)
                     .background(Color(.secondarySystemBackground), in: Capsule())
                     .foregroundStyle(.secondary)
+                }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

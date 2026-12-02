@@ -65,6 +65,10 @@ struct ConsoleView: View {
         }
         .navigationTitle("控制台")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbarBackground(Color(red: 0.086, green: 0.098, blue: 0.125),
+                           for: .navigationBar)
+        .toolbarBackground(.visible, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
         .toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 Button("完成") { focused = false }
