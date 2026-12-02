@@ -35,4 +35,3 @@ targets:
       - sdk: BackgroundTasks.framework
       - sdk: UserNotifications.framework
       - sdk: UniformTypeIdentifiers.framework
-      - sdk: Compression.framework
