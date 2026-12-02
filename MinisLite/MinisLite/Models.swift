@@ -1,0 +1,95 @@
+import Foundation
+
+// MARK: - Provider
+
+enum ProviderKind: String, Codable, CaseIterable, Identifiable {
+    case openAI      // OpenAI 兼容：DeepSeek / Moonshot / 硅基流动 / 通义 / 本地 Ollama ...
+    case anthropic   // Claude
+    case gemini      // Google
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .openAI:    return "OpenAI 兼容"
+        case .anthropic: return "Anthropic"
+        case .gemini:    return "Google Gemini"
+        }
+    }
+}
+
+struct Provider: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var kind: ProviderKind = .openAI
+    var name: String = "DeepSeek"
+    var baseURL: String = "https://api.deepseek.com"
+    var model: String = "deepseek-chat"
+    /// 只存 Keychain 引用名，密钥本体不进 UserDefaults
+    var keyRef: String = UUID().uuidString
+
+    static let presets: [Provider] = [
+        Provider(kind: .openAI, name: "DeepSeek",
+                 baseURL: "https://api.deepseek.com", model: "deepseek-chat"),
+        Provider(kind: .openAI, name: "Moonshot",
+                 baseURL: "https://api.moonshot.cn/v1", model: "moonshot-v1-8k"),
+        Provider(kind: .openAI, name: "硅基流动",
+                 baseURL: "https://api.siliconflow.cn/v1", model: "Qwen/Qwen2.5-72B-Instruct"),
+        Provider(kind: .openAI, name: "通义千问",
+                 baseURL: "https://dashscope.aliyuncs.com/compatible-mode/v1", model: "qwen-plus"),
+        Provider(kind: .openAI, name: "本地 Ollama",
+                 baseURL: "http://127.0.0.1:11434/v1", model: "llama3.1"),
+        Provider(kind: .anthropic, name: "Claude",
+                 baseURL: "https://api.anthropic.com", model: "claude-sonnet-4-20250514"),
+        Provider(kind: .gemini, name: "Gemini",
+                 baseURL: "https://generativelanguage.googleapis.com", model: "gemini-2.0-flash")
+    ]
+}
+
+// MARK: - 消息
+
+struct ChatMessage: Identifiable, Equatable {
+    enum Role: String { case user, assistant, system, tool }
+    var id = UUID()
+    var role: Role
+    var text: String = ""
+    var toolCalls: [ToolCall] = []
+    var toolName: String? = nil
+    var toolCallID: String? = nil
+
+    static func user(_ t: String) -> ChatMessage { .init(role: .user, text: t) }
+    static func assistant(_ t: String) -> ChatMessage { .init(role: .assistant, text: t) }
+    static func system(_ t: String) -> ChatMessage { .init(role: .system, text: t) }
+}
+
+struct ToolCall: Identifiable, Equatable {
+    var id: String
+    var name: String
+    /// 原始 JSON 字符串参数
+    var arguments: String
+}
+
+// MARK: - 工具定义
+
+struct ToolSpec: Identifiable {
+    var id: String { name }
+    var name: String
+    var description: String
+    /// JSON Schema 的 properties 片段（我们自己拼完整 schema）
+    var parameters: [String: Any]
+    var required: [String] = []
+}
+
+// MARK: - 余额
+
+struct BalanceInfo: Identifiable {
+    var id: String { currency }
+    var currency: String
+    var total: String
+    var granted: String
+    var toppedUp: String
+}
+
+struct BalanceResult {
+    var available: Bool
+    var infos: [BalanceInfo]
+}
