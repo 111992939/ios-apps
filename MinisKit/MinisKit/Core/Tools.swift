@@ -101,6 +101,36 @@ actor ToolRunner {
                  parameters: ["url": ["type": "string", "description": "完整网址"]],
                  required: ["url"]),
 
+        ToolSpec(name: "browser_navigate",
+                 description: "在内置浏览器打开网址并等页面加载完。用户能实时看到画面。返回标题。",
+                 parameters: ["url": ["type": "string"]],
+                 required: ["url"]),
+
+        ToolSpec(name: "browser_text",
+                 description: "读取当前网页的正文和可见链接，用于理解页面内容。",
+                 parameters: ["limit": ["type": "integer", "description": "默认 6000 字"]],
+                 required: []),
+
+        ToolSpec(name: "browser_click",
+                 description: "在当前网页点击元素。selector 可以填 CSS 选择器，也可以直接填按钮/链接的文字。",
+                 parameters: ["selector": ["type": "string", "description": "CSS 选择器或链接文字"]],
+                 required: ["selector"]),
+
+        ToolSpec(name: "browser_type",
+                 description: "在当前网页的输入框里输入文字（会触发 input 事件）。",
+                 parameters: ["selector": ["type": "string"],
+                              "text": ["type": "string"]],
+                 required: ["selector", "text"]),
+
+        ToolSpec(name: "browser_scroll",
+                 description: "滚动当前网页。dy 为正向下、为负向上，单位像素。",
+                 parameters: ["dy": ["type": "integer"]],
+                 required: ["dy"]),
+
+        ToolSpec(name: "browser_back",
+                 description: "网页后退一页。",
+                 parameters: [:], required: []),
+
         ToolSpec(name: "web_read",
                  description: "抓取网页并返回去掉标签后的正文（最多 8000 字）。用于阅读文章、文档、搜索结果。",
                  parameters: ["url": ["type": "string"],
@@ -255,6 +285,27 @@ actor ToolRunner {
 
         case "web_read":
             return await webRead(args)
+
+        case "browser_navigate":
+            return await BrowserBus.shared.navigate(args["url"] as? String ?? "")
+
+        case "browser_text":
+            return await BrowserBus.shared.readText(
+                limit: args["limit"] as? Int ?? 6000)
+
+        case "browser_click":
+            return await BrowserBus.shared.click(args["selector"] as? String ?? "")
+
+        case "browser_type":
+            return await BrowserBus.shared.typeText(
+                args["selector"] as? String ?? "",
+                args["text"] as? String ?? "")
+
+        case "browser_scroll":
+            return await BrowserBus.shared.scroll(args["dy"] as? Int ?? 400)
+
+        case "browser_back":
+            return await BrowserBus.shared.goBack()
 
         default:
             return "error: 未知工具 \(name)"

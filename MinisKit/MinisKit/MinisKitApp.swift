@@ -73,8 +73,8 @@ struct RootTabView: View {
                 .tag(4)
         }
         .preferredColorScheme(prefs.colorScheme)
-        .sheet(item: $browser.target) { t in
-            WebSheet(target: t)
+        .sheet(isPresented: $browser.isOpen) {
+            WebSheet()
         }
     }
 }

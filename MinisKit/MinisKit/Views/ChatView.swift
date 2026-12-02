@@ -16,10 +16,13 @@ final class ChatEngine: ObservableObject {
     2. 需要资料用 web_read 读正文，用 http_request 调接口。
     3. 计算、批量文本处理、JSON 用 python_exec 或 js_eval。
     4. 要在设备上执行命令用 console_exec（支持 ls/cat/grep/sed/curl 等 34 条）。
-    5. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
+    5. 操作网页：browser_navigate 打开 → browser_text 读内容 →
+       browser_click 点链接/按钮 → browser_type 填表单 → browser_scroll 翻页。
+       用户能在「浏览器」面板实时看到你的每一步，所以边做边说明你在干什么。
+    6. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
        直接调用 spawn_subagent 派发，不要问用户要不要派；之后用 subagent_wait 收结果。
-    6. 回答简洁，中文优先。
-    7. 不要假装执行了未调用工具的操作。
+    7. 回答简洁，中文优先。
+    8. 不要假装执行了未调用工具的操作。
     """
 
     func send(_ st: AppState) {
