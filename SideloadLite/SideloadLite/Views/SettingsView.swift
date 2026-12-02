@@ -11,8 +11,9 @@ struct SL_SettingsView: View {
     @State private var pendingP12: Data?
     @State private var profileName = ""
 
-    var body: some View {
-        Form {
+
+    @ViewBuilder
+    private var backendSection: some View {
             Section {
                 Picker("模式", selection: $store.config.mode) {
                     ForEach(BackendMode.allCases) { m in
@@ -63,7 +64,10 @@ struct SL_SettingsView: View {
             } footer: {
                 Text(footerText)
             }
+    }
 
+    @ViewBuilder
+    private var certSection: some View {
             Section("证书") {
                 if store.profiles.isEmpty {
                     Text("未导入").foregroundStyle(.secondary)
@@ -91,7 +95,10 @@ struct SL_SettingsView: View {
                     showP12 = true
                 } label: { Label("导入 .p12", systemImage: "key.horizontal") }
             }
+    }
 
+    @ViewBuilder
+    private var renewSection: some View {
             Section("续签") {
                 Toggle("新导入 App 默认自动续签", isOn: $store.config.autoRenewDefault)
                     .onChange(of: store.config.autoRenewDefault) { _, _ in store.save() }
@@ -102,7 +109,10 @@ struct SL_SettingsView: View {
                     Label("重新安排后台任务", systemImage: "clock.arrow.circlepath")
                 }
             }
+    }
 
+    @ViewBuilder
+    private var diagSection: some View {
             Section("诊断") {
                 NavigationLink {
                     LogView()
@@ -115,7 +125,10 @@ struct SL_SettingsView: View {
                     Label("立即检查过期", systemImage: "checkmark.shield")
                 }
             }
+    }
 
+    @ViewBuilder
+    private var aboutSection: some View {
             Section("关于") {
                 row("版本", Bundle.main.infoDictionary?["CFBundleShortVersionString"]
                     as? String ?? "1.0")
@@ -123,6 +136,16 @@ struct SL_SettingsView: View {
                 row("后台续签", "BGAppRefreshTask + 前台兜底 + 通知")
                 row("依赖", "无第三方")
             }
+        }
+    }
+
+    var body: some View {
+        Form {
+            backendSection
+            certSection
+            renewSection
+            diagSection
+            aboutSection
         }
         .navigationTitle("设置")
         .fileImporter(isPresented: $showProv,

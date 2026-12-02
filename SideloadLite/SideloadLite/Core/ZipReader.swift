@@ -40,8 +40,8 @@ final class ZipReader {
         }
         guard eocd >= 0 else { throw SideloadError.zip("找不到中央目录") }
 
-        let cdOffset = u32(eocd + 16)
-        let count = u16(eocd + 10)
+        let cdOffset = Int(u32(eocd + 16))
+        let count = Int(u16(eocd + 10))
         guard cdOffset > 0, cdOffset < raw.count else {
             throw SideloadError.zip("中央目录偏移无效")
         }
