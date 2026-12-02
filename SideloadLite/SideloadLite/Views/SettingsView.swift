@@ -8,136 +8,6 @@ struct SL_SettingsView: View {
     @State private var testResult: String?
     @State private var showP12 = false
     @State private var showProv = false
-    @State private var pendingP12: Data?
-    @State private var profileName = ""
-
-
-    @ViewBuilder
-    private var backendSection: some View {
-            Section {
-                Picker("模式", selection: $store.config.mode) {
-                    ForEach(BackendMode.allCases) { m in
-                        Text(m.label).tag(m)
-                    }
-                }
-                .onChange(of: store.config.mode) { _, _ in store.save() }
-
-                TextField("服务地址", text: $store.config.url)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .keyboardType(.URL)
-
-                SecureField("Token（可选）", text: $store.config.token)
-
-                if store.config.mode == .altServer {
-                    TextField("Apple ID", text: $store.config.appleID)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.emailAddress)
-                }
-                if store.config.mode == .localOnly {
-                    TextField("anisette 服务器", text: $store.config.anisetteURL)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                        .keyboardType(.URL)
-                }
-
-                Button {
-                    Task { await test() }
-                } label: {
-                    HStack {
-                        Label("测试连接", systemImage: "antenna.radiowaves.left.and.right")
-                        Spacer()
-                        if testing { ProgressView() }
-                    }
-                }
-                .disabled(testing)
-
-                if let r = testResult {
-                    Text(r).font(.caption)
-                        .foregroundStyle(r.contains("失败") || r.contains("无法")
-                                         ? .red : .secondary)
-                        .textSelection(.enabled)
-                }
-            } header: {
-                Text("签名后端")
-            } footer: {
-                Text(footerText)
-            }
-    }
-
-    @ViewBuilder
-    private var certSection: some View {
-            Section("证书") {
-                if store.profiles.isEmpty {
-                    Text("未导入").foregroundStyle(.secondary)
-                }
-                ForEach(store.profiles) { p in
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(p.name).font(.subheadline)
-                        Text("Team: \(p.teamID.isEmpty ? "?" : p.teamID)")
-                            .font(.caption2).foregroundStyle(.secondary)
-                        if let e = p.expiresAt {
-                            Text("证书到期：\(e.formatted(date: .numeric, time: .omitted))")
-                                .font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-                .onDelete { idx in
-                    store.profiles.remove(atOffsets: idx); store.save()
-                }
-
-                Button {
-                    showProv = true
-                } label: { Label("导入 .mobileprovision", systemImage: "doc.badge.plus") }
-
-                Button {
-                    showP12 = true
-                } label: { Label("导入 .p12", systemImage: "key.horizontal") }
-            }
-    }
-
-    @ViewBuilder
-    private var renewSection: some View {
-            Section("续签") {
-                Toggle("新导入 App 默认自动续签", isOn: $store.config.autoRenewDefault)
-                    .onChange(of: store.config.autoRenewDefault) { _, _ in store.save() }
-
-                Button {
-                    RenewalScheduler.scheduleNext()
-                } label: {
-                    Label("重新安排后台任务", systemImage: "clock.arrow.circlepath")
-                }
-            }
-    }
-
-    @ViewBuilder
-    private var diagSection: some View {
-            Section("诊断") {
-                NavigationLink {
-                    LogView()
-                } label: {
-                    Label("运行日志（\(store.logs.count)）", systemImage: "text.alignleft")
-                }
-                Button {
-                    Task { await RenewalScheduler.checkOnForeground() }
-                } label: {
-                    Label("立即检查过期", systemImage: "checkmark.shield")
-                }
-            }
-    }
-
-    @ViewBuilder
-    private var aboutSection: some View {
-            Section("关于") {
-                row("版本", Bundle.main.infoDictionary?["CFBundleShortVersionString"]
-                    as? String ?? "1.0")
-                row("证书有效期", "7 天（免费开发者账号）")
-                row("后台续签", "BGAppRefreshTask + 前台兜底 + 通知")
-                row("依赖", "无第三方")
-            }
-        }
-    }
 
     var body: some View {
         Form {
@@ -149,31 +19,162 @@ struct SL_SettingsView: View {
         }
         .navigationTitle("设置")
         .fileImporter(isPresented: $showProv,
-                      allowedContentTypes: [UTType(filenameExtension: "mobileprovision") ?? .data])
-        { result in
-            if case .success(let u) = result, let first = u.first {
-                let s = first.startAccessingSecurityScopedResource()
-                defer { if s { first.stopAccessingSecurityScopedResource() } }
-                if let d = try? Data(contentsOf: first) {
-                    try? store.addProfile(p12: pendingP12, provision: d,
-                                          name: first.deletingPathExtension().lastPathComponent)
-                    pendingP12 = nil
-                }
-            }
+                      allowedContentTypes: [provType]) { result in
+            handleProv(result)
         }
         .fileImporter(isPresented: $showP12,
-                      allowedContentTypes: [UTType(filenameExtension: "p12") ?? .data])
-        { result in
-            if case .success(let u) = result, let first = u.first {
-                let s = first.startAccessingSecurityScopedResource()
-                defer { if s { first.stopAccessingSecurityScopedResource() } }
-                if let d = try? Data(contentsOf: first) {
-                    pendingP12 = d
-                    store.log(.info, "已读取 p12，接着导入 .mobileprovision 以完成配置")
+                      allowedContentTypes: [p12Type]) { result in
+            handleP12(result)
+        }
+    }
+
+    // MARK: 类型
+
+    private var provType: UTType {
+        UTType(filenameExtension: "mobileprovision") ?? .data
+    }
+    private var p12Type: UTType {
+        UTType(filenameExtension: "p12") ?? .data
+    }
+
+    // MARK: 分区
+
+    @ViewBuilder
+    private var backendSection: some View {
+        Section {
+            Picker("模式", selection: $store.config.mode) {
+                ForEach(BackendMode.allCases) { m in
+                    Text(m.label).tag(m)
                 }
+            }
+            .onChange(of: store.config.mode) { _, _ in store.save() }
+
+            TextField("服务地址", text: $store.config.url)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .keyboardType(.URL)
+
+            SecureField("Token（可选）", text: $store.config.token)
+
+            if store.config.mode == .altServer {
+                TextField("Apple ID", text: $store.config.appleID)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.emailAddress)
+            }
+
+            if store.config.mode == .localOnly {
+                TextField("anisette 服务器", text: $store.config.anisetteURL)
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .keyboardType(.URL)
+            }
+
+            Button {
+                Task { await test() }
+            } label: {
+                HStack {
+                    Label("测试连接", systemImage: "antenna.radiowaves.left.and.right")
+                    Spacer()
+                    if testing { ProgressView() }
+                }
+            }
+            .disabled(testing)
+
+            if let r = testResult {
+                Text(r)
+                    .font(.caption)
+                    .foregroundStyle(r.contains("失败") || r.contains("无法")
+                                     ? .red : .secondary)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            Text("签名后端")
+        } footer: {
+            Text(footerText)
+        }
+    }
+
+    @ViewBuilder
+    private var certSection: some View {
+        Section("证书") {
+            if store.profiles.isEmpty {
+                Text("未导入").foregroundStyle(.secondary)
+            }
+            ForEach(store.profiles) { p in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(p.name).font(.subheadline)
+                    Text("Team: \(p.teamID.isEmpty ? "?" : p.teamID)")
+                        .font(.caption2).foregroundStyle(.secondary)
+                    if let e = p.expiresAt {
+                        Text("证书到期：\(e.formatted(date: .numeric, time: .omitted))")
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .onDelete { idx in
+                store.profiles.remove(atOffsets: idx)
+                store.save()
+            }
+
+            Button {
+                showProv = true
+            } label: {
+                Label("导入 .mobileprovision", systemImage: "doc.badge.plus")
+            }
+
+            Button {
+                showP12 = true
+            } label: {
+                Label("导入 .p12", systemImage: "key.horizontal")
             }
         }
     }
+
+    @ViewBuilder
+    private var renewSection: some View {
+        Section("续签") {
+            Toggle("新导入 App 默认自动续签",
+                   isOn: $store.config.autoRenewDefault)
+                .onChange(of: store.config.autoRenewDefault) { _, _ in store.save() }
+
+            Button {
+                RenewalScheduler.scheduleNext()
+            } label: {
+                Label("重新安排后台任务", systemImage: "clock.arrow.circlepath")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var diagSection: some View {
+        Section("诊断") {
+            NavigationLink {
+                LogView()
+            } label: {
+                Label("运行日志（\(store.logs.count)）", systemImage: "text.alignleft")
+            }
+
+            Button {
+                Task { await RenewalScheduler.checkOnForeground() }
+            } label: {
+                Label("立即检查过期", systemImage: "checkmark.shield")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var aboutSection: some View {
+        Section("关于") {
+            row("版本", Bundle.main.infoDictionary?["CFBundleShortVersionString"]
+                as? String ?? "1.0")
+            row("证书有效期", "7 天（免费开发者账号）")
+            row("后台续签", "BGAppRefreshTask + 前台兜底 + 通知")
+            row("依赖", "无第三方")
+        }
+    }
+
+    // MARK: 辅助
 
     private var footerText: String {
         switch store.config.mode {
@@ -188,9 +189,30 @@ struct SL_SettingsView: View {
 
     private func row(_ k: String, _ v: String) -> some View {
         HStack {
-            Text(k); Spacer()
+            Text(k)
+            Spacer()
             Text(v).foregroundStyle(.secondary)
         }
+    }
+
+    private func handleProv(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url) else { return }
+        try? store.addProfile(p12: nil, provision: d,
+                              name: url.deletingPathExtension().lastPathComponent)
+    }
+
+    private func handleP12(_ result: Result<URL, Error>) {
+        guard case .success(let url) = result else { return }
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let d = try? Data(contentsOf: url) else { return }
+        // p12 与描述文件配对导入：先存 p12，再导入描述文件即可完成配对
+        try? store.addProfile(p12: d, provision: nil,
+                              name: url.deletingPathExtension().lastPathComponent)
+        store.log(.info, "已导入 p12，接着导入 .mobileprovision 完成配对")
     }
 
     private func test() async {
@@ -198,8 +220,7 @@ struct SL_SettingsView: View {
         testResult = nil
         let backend = BackendFactory.make(store.config)
         do {
-            let r = try await backend.health()
-            testResult = r
+            testResult = try await backend.health()
         } catch {
             testResult = "连接失败：\(error.localizedDescription)"
         }
@@ -221,7 +242,8 @@ struct LogView: View {
                         .foregroundStyle(color(l.level))
                         .font(.caption)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(l.text).font(.system(.caption, design: .monospaced))
+                        Text(l.text)
+                            .font(.system(.caption, design: .monospaced))
                             .textSelection(.enabled)
                         Text(l.date.formatted(date: .omitted, time: .standard))
                             .font(.caption2).foregroundStyle(.tertiary)
@@ -236,16 +258,18 @@ struct LogView: View {
                     UIPasteboard.general.string = store.logs
                         .map { "[\($0.level.rawValue)] \($0.text)" }
                         .joined(separator: "\n")
-                } label: { Image(systemName: "doc.on.doc") }
+                } label: {
+                    Image(systemName: "doc.on.doc")
+                }
             }
         }
     }
 
     private func color(_ l: LogEntry.Level) -> Color {
         switch l {
-        case .info: return .secondary
-        case .warn: return .orange
-        case .error: return .red
+        case .info:    return .secondary
+        case .warn:    return .orange
+        case .error:   return .red
         case .success: return .green
         }
     }
