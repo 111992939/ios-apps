@@ -90,6 +90,7 @@ struct ChatView: View {
     @StateObject private var engine = ChatEngine()
     @FocusState private var focused: Bool
     @State private var showTools = false
+    @ObservedObject private var browser = BrowserBus.shared
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -99,7 +100,17 @@ struct ChatView: View {
                         emptyState
                     }
                     ForEach(st.messages) { m in
-                        MessageRow(msg: m).id(m.id)
+                        MessageRow(msg: m)
+                            .id(m.id)
+                            .contextMenu {
+                                if !m.text.isEmpty {
+                                    Button {
+                                        UIPasteboard.general.string = m.text
+                                    } label: {
+                                        Label("复制这条", systemImage: "doc.on.doc")
+                                    }
+                                }
+                            }
                     }
                     if st.busy {
                         HStack(spacing: 8) {
@@ -111,6 +122,7 @@ struct ChatView: View {
                     }
                     Color.clear.frame(height: 1).id("bottom")
                 }
+                .textSelection(.enabled)
                 .padding(.horizontal, 14)
                 .padding(.top, 8)
                 .padding(.bottom, 4)
@@ -123,6 +135,11 @@ struct ChatView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { inputBar }
+        .onChange(of: browser.handoff) { _, v in
+            guard let v = v else { return }
+            engine.draft = v
+            browser.handoff = nil
+        }
         .navigationTitle(hasKey ? (st.current?.name ?? "MinisKit") : "MinisKit")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

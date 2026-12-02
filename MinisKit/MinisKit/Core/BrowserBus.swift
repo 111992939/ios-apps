@@ -12,6 +12,8 @@ final class BrowserBus: NSObject, ObservableObject {
     @Published var urlText = ""
     @Published var loading = false
     @Published var lastAction = ""
+    /// 用户手动操作后，把页面内容交给对话
+    @Published var handoff: String?
 
     override init() {
         let cfg = WKWebViewConfiguration()
@@ -33,6 +35,15 @@ final class BrowserBus: NSObject, ObservableObject {
     }
 
     func close() { isOpen = false }
+
+    /// 把当前页面内容交给对话输入框
+    func handoffToAI(limit: Int = 3000) async {
+        let text = await readText(limit: limit)
+        let title = pageTitle
+        let url = urlText
+        handoff = "【当前页面】\(title)\n\(url)\n\n\(text)"
+        isOpen = false
+    }
 
     static func normalize(_ raw: String) -> URL? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -261,6 +272,20 @@ struct WebSheet: View {
                             .padding(.top, 40)
                     }
                 }
+
+                Button {
+                    Task { await bus.handoffToAI() }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "wand.and.stars")
+                        Text("把这一页交给 AI")
+                    }
+                    .font(.footnote.weight(.medium))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 10)
+                    .background(.ultraThinMaterial)
+                }
+                .buttonStyle(.plain)
             }
             .navigationTitle(bus.pageTitle)
             .navigationBarTitleDisplayMode(.inline)
