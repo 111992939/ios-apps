@@ -58,10 +58,3 @@ workflows:
 
     artifacts:
       - out/MinisKit-unsigned.ipa
-
-    publishing:
-      email:
-        recipients: []
-        notify:
-          success: true
-          failure: true
