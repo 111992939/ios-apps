@@ -18,14 +18,6 @@ struct SideloadSettingsView: View {
             aboutSection
         }
         .navigationTitle("签名后端")
-        .fileImporter(isPresented: $showProv,
-                      allowedContentTypes: [provType]) { result in
-            handleProv(result)
-        }
-        .fileImporter(isPresented: $showP12,
-                      allowedContentTypes: [p12Type]) { result in
-            handleP12(result)
-        }
     }
 
     // MARK: 类型
@@ -132,13 +124,13 @@ struct SideloadSettingsView: View {
             }
 
             Button {
-                showProv = true
+                pickProvision()
             } label: {
                 Label("导入 .mobileprovision", systemImage: "doc.badge.plus")
             }
 
             Button {
-                showP12 = true
+                pickP12()
             } label: {
                 Label("导入 .p12", systemImage: "key.horizontal")
             }
@@ -247,24 +239,43 @@ struct SideloadSettingsView: View {
         }
     }
 
-    private func handleProv(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url) else { return }
-        try? store.addProfile(p12: nil, provision: d,
-                              name: url.deletingPathExtension().lastPathComponent)
+    private func pickProvision() {
+        FilePick.pick([.item]) { url in
+            guard let url = url else { return }
+            Task { @MainActor in
+                let ext = url.pathExtension.lowercased()
+                guard ext == "mobileprovision" || ext == "provisionprofile" || ext.isEmpty else {
+                    store.log(.warn, "请选择 .mobileprovision（当前 \(ext)）")
+                    return
+                }
+                guard let d = try? Data(contentsOf: url) else {
+                    store.log(.error, "读取失败：\(url.lastPathComponent)")
+                    return
+                }
+                let name = url.deletingPathExtension().lastPathComponent
+                try? store.addProfile(p12: nil, provision: d, name: name)
+            }
+        }
     }
 
-    private func handleP12(_ result: Result<URL, Error>) {
-        guard case .success(let url) = result else { return }
-        let scoped = url.startAccessingSecurityScopedResource()
-        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let d = try? Data(contentsOf: url) else { return }
-        // p12 与描述文件配对导入：先存 p12，再导入描述文件即可完成配对
-        try? store.addProfile(p12: d, provision: nil,
-                              name: url.deletingPathExtension().lastPathComponent)
-        store.log(.info, "已导入 p12，接着导入 .mobileprovision 完成配对")
+    private func pickP12() {
+        FilePick.pick([.item]) { url in
+            guard let url = url else { return }
+            Task { @MainActor in
+                let ext = url.pathExtension.lowercased()
+                guard ext == "p12" || ext == "pfx" || ext.isEmpty else {
+                    store.log(.warn, "请选择 .p12（当前 \(ext)）")
+                    return
+                }
+                guard let d = try? Data(contentsOf: url) else {
+                    store.log(.error, "读取失败：\(url.lastPathComponent)")
+                    return
+                }
+                let name = url.deletingPathExtension().lastPathComponent
+                try? store.addProfile(p12: d, provision: nil, name: name)
+                store.log(.info, "接着导入 .mobileprovision 完成配对")
+            }
+        }
     }
 
     private func test() async {

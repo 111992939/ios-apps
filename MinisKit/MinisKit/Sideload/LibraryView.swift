@@ -64,14 +64,9 @@ struct LibraryView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    showImporter = true
+                    pickIPA()
                 } label: { Image(systemName: "plus") }
             }
-        }
-        .fileImporter(isPresented: $showImporter,
-                      allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .item],
-                      allowsMultipleSelection: false) { result in
-            handleImport(result)
         }
         .sheet(isPresented: $showConfirm) {
             if let info = pendingInfo, let url = pendingURL {
@@ -83,20 +78,25 @@ struct LibraryView: View {
         }
     }
 
-    private func handleImport(_ result: Result<[URL], Error>) {
-        guard case .success(let urls) = result, let src = urls.first else { return }
-        // 安全作用域资源
-        let scoped = src.startAccessingSecurityScopedResource()
-        defer { if scoped { src.stopAccessingSecurityScopedResource() } }
-
-        do {
-            let (info, dst) = try store.importIPA(from: src)
-            pendingInfo = info
-            pendingURL = dst
-            newBundleID = info.bundleID + ".sl"
-            showConfirm = true
-        } catch {
-            store.log(.error, error.localizedDescription)
+    private func pickIPA() {
+        FilePick.pick([.item]) { url in
+            guard let src = url else { return }
+            Task { @MainActor in
+                let ext = src.pathExtension.lowercased()
+                guard ext == "ipa" || ext.isEmpty else {
+                    store.log(.warn, "这不是 .ipa 文件（\(ext)）")
+                    return
+                }
+                do {
+                    let (info, dst) = try store.importIPA(from: src)
+                    pendingInfo = info
+                    pendingURL = dst
+                    newBundleID = info.bundleID + ".sl"
+                    showConfirm = true
+                } catch {
+                    store.log(.error, error.localizedDescription)
+                }
+            }
         }
     }
 }
