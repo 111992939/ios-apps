@@ -14,6 +14,10 @@ final class BrowserBus: NSObject, ObservableObject {
     @Published var lastAction = ""
     /// 用户手动操作后，把页面内容交给对话
     @Published var handoff: String?
+    /// 最近操作记录（给用户看 AI 在干什么）
+    @Published var actions: [String] = []
+    /// AI 正在操作：锁定界面，防止误触打断
+    @Published var isAIDriving = false
 
     override init() {
         let cfg = WKWebViewConfiguration()
@@ -35,6 +39,12 @@ final class BrowserBus: NSObject, ObservableObject {
     }
 
     func close() { isOpen = false }
+
+    private func note(_ text: String) {
+        lastAction = text
+        actions.append(text)
+        if actions.count > 40 { actions.removeFirst(20) }
+    }
 
     /// 把当前页面内容交给对话输入框
     func handoffToAI(limit: Int = 3000) async {
@@ -62,6 +72,8 @@ final class BrowserBus: NSObject, ObservableObject {
     // MARK: 模型可调用的操作
 
     func navigate(_ raw: String) async -> String {
+        isAIDriving = true
+        defer { isAIDriving = false }
         guard let u = Self.normalize(raw) else { return "error: url 无效" }
         isOpen = true
         urlText = u.absoluteString
@@ -75,7 +87,7 @@ final class BrowserBus: NSObject, ObservableObject {
         try? await Task.sleep(nanoseconds: 400_000_000)
         let t = webView.title ?? "(无标题)"
         pageTitle = t
-        lastAction = "打开 \(u.host ?? "")"
+        note("打开 \(u.host ?? "")")
         return "已打开：\(u.absoluteString)\n标题：\(t)"
     }
 
@@ -106,8 +118,10 @@ final class BrowserBus: NSObject, ObservableObject {
           return (t || '').slice(0, \(limit)) + '\\n\\n[链接]\\n' + links;
         })()
         """
+        isAIDriving = true
+        defer { isAIDriving = false }
         let r = await evaluate(js)
-        lastAction = "读取正文"
+        note("读取正文")
         return r
     }
 
@@ -126,9 +140,11 @@ final class BrowserBus: NSObject, ObservableObject {
           return 'clicked: ' + ((el.innerText||el.value||el.tagName) + '').trim().slice(0,40);
         })()
         """
+        isAIDriving = true
+        defer { isAIDriving = false }
         let r = await evaluate(js)
-        try? await Task.sleep(nanoseconds: 900_000_000)
-        lastAction = "点击 \(selector)"
+        try? await Task.sleep(nanoseconds: 700_000_000)
+        note("点击 \(selector)")
         return r
     }
 
@@ -146,14 +162,18 @@ final class BrowserBus: NSObject, ObservableObject {
           return 'typed into ' + sel;
         })()
         """
+        isAIDriving = true
+        defer { isAIDriving = false }
         let r = await evaluate(js)
-        lastAction = "输入 \(selector)"
+        note("输入 \(selector)")
         return r
     }
 
     func scroll(_ dy: Int) async -> String {
+        isAIDriving = true
+        defer { isAIDriving = false }
         let r = await evaluate("window.scrollBy(0, \(dy)); String(window.scrollY)")
-        lastAction = "滚动 \(dy)"
+        note("滚动 \(dy)")
         return "scrollY = \(r)"
     }
 
@@ -217,6 +237,39 @@ struct WebSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var address = ""
 
+    // MARK: 状态栏
+
+    @ViewBuilder
+    private var statusBar: some View {
+        if bus.isAIDriving || !bus.actions.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                if bus.isAIDriving {
+                    HStack(spacing: 5) {
+                        Circle().fill(Color.green).frame(width: 5, height: 5)
+                        Text("AI 正在操作")
+                            .font(.system(size: 10, weight: .medium))
+                        Spacer()
+                        Text("界面已锁定")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                ForEach(Array(bus.actions.suffix(2)), id: \.self) { a in
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock.arrow.circlepath")
+                            .font(.system(size: 8))
+                        Text(a).font(.system(size: 10)).lineLimit(1)
+                        Spacer()
+                    }
+                }
+            }
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 5)
+            .background(Color(.secondarySystemBackground).opacity(0.6))
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -251,19 +304,29 @@ struct WebSheet: View {
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
 
-                if let a = bus.lastAction.nonEmpty {
-                    HStack(spacing: 5) {
-                        Image(systemName: "hand.tap.fill").font(.system(size: 9))
-                        Text(a).font(.system(size: 10))
-                        Spacer()
-                    }
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 12)
-                    .padding(.bottom, 4)
-                }
+                statusBar
 
                 ZStack(alignment: .top) {
                     BrowserPanel(webView: bus.webView)
+
+                    // AI 操控期间拦截点击，避免误触打断
+                    if bus.isAIDriving {
+                        Color.black.opacity(0.04)
+                            .contentShape(Rectangle())
+                            .onTapGesture { }
+                            .overlay(alignment: .bottom) {
+                                HStack(spacing: 6) {
+                                    ProgressView().scaleEffect(0.7)
+                                    Text("AI 正在操作，请勿打扰")
+                                        .font(.system(size: 11, weight: .medium))
+                                }
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .padding(.bottom, 16)
+                            }
+                    }
+
                     if bus.loading {
                         ProgressView()
                             .padding(16)
@@ -291,9 +354,13 @@ struct WebSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") {
+                    Button {
                         bus.close()
                         dismiss()
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 19))
+                            .foregroundStyle(.secondary)
                     }
                 }
             }

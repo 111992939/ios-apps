@@ -252,9 +252,14 @@ struct ProviderEditor: View {
                         .font(.footnote)
                 }
             }
-            if !models.isEmpty {
-                Text("已获取 \(models.count) 个模型")
-                    .font(.caption2).foregroundStyle(.secondary)
+            if !p.models.isEmpty {
+                HStack(spacing: 4) {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 9))
+                    Text("已保存 \(p.models.count) 个可选模型")
+                        .font(.caption2)
+                }
+                .foregroundStyle(.green)
             }
         } header: {
             Text("模型")
@@ -346,7 +351,9 @@ struct ProviderEditor: View {
         do {
             let list = try await LLMService.shared.fetchModels(provider: p, key: key)
             models = list
-            msg = "连接成功，共 \(list.count) 个模型"
+            // 全部保存，便于在对话页随时切换
+            p.models = list
+            msg = "连接成功，已保存 \(list.count) 个模型，可在对话页切换"
             msgIsError = false
             if !list.contains(p.model), let first = list.first {
                 p.model = first

@@ -283,23 +283,20 @@ struct ChatView: View {
 
     private var inputBar: some View {
         HStack(alignment: .bottom, spacing: 8) {
-            Menu {
-                ForEach(st.providers) { p in
-                    Button {
-                        st.currentProviderID = p.id
-                        st.save()
-                    } label: {
-                        Label("\(p.name) · \(p.model)",
-                              systemImage: p.id == st.current?.id
-                                ? "checkmark.circle.fill" : "circle")
-                    }
-                }
+            Button {
+                showModels = true
             } label: {
-                Image(systemName: "cpu")
-                    .font(.system(size: 17))
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 11)
-                    .padding(.horizontal, 4)
+                HStack(spacing: 3) {
+                    Image(systemName: "cube.fill")
+                        .font(.system(size: 8, weight: .semibold))
+                    Text(shortModel)
+                        .font(.system(size: 10, weight: .medium))
+                        .lineLimit(1)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
+                .background(Color(.secondarySystemBackground), in: Capsule())
             }
 
             TextField("问点什么…", text: $engine.draft, axis: .vertical)
@@ -326,6 +323,13 @@ struct ChatView: View {
         .overlay(alignment: .top) {
             Divider()
         }
+    }
+
+    /// 模型短名，用于输入栏胶囊
+    private var shortModel: String {
+        let m = st.current?.model ?? "模型"
+        let tail = m.split(separator: "/").last.map(String.init) ?? m
+        return tail.count > 11 ? String(tail.prefix(11)) : tail
     }
 
     private var hasKey: Bool {

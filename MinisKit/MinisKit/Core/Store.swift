@@ -41,7 +41,7 @@ final class AppState: ObservableObject {
            let list = try? JSONDecoder().decode([Provider].self, from: d) {
             providers = list
         } else {
-            providers = [Provider.presets[0]]
+            providers = [Provider()]
         }
         if let s = UserDefaults.standard.string(forKey: currentKey),
            let u = UUID(uuidString: s) {

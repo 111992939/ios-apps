@@ -21,9 +21,9 @@ enum ProviderKind: String, Codable, CaseIterable, Identifiable {
 struct Provider: Identifiable, Codable, Equatable {
     var id = UUID()
     var kind: ProviderKind = .openAI
-    var name: String = "DeepSeek"
-    var baseURL: String = "https://api.deepseek.com"
-    var model: String = "deepseek-chat"
+    var name: String = "OpenAI"
+    var baseURL: String = "https://api.openai.com"
+    var model: String = "gpt-4o-mini"
     /// 只存 Keychain 引用名，密钥本体不进 UserDefaults
     var keyRef: String = UUID().uuidString
 
@@ -41,8 +41,12 @@ struct Provider: Identifiable, Codable, Equatable {
     var extraHeaders: String? = nil
     /// 额外请求体字段，JSON 对象字符串（会合并进 body）
     var extraBody: String? = nil
+    /// 从服务端拉取到的模型列表（用于切换）
+    var models: [String] = []
 
     static let presets: [Provider] = [
+        Provider(kind: .openAI, name: "OpenAI",
+                 baseURL: "https://api.openai.com", model: "gpt-4o-mini"),
         Provider(kind: .openAI, name: "DeepSeek",
                  baseURL: "https://api.deepseek.com", model: "deepseek-chat"),
         Provider(kind: .openAI, name: "Moonshot",
