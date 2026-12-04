@@ -89,9 +89,16 @@ struct EditorView: View {
                             Label("复制全文", systemImage: "doc.on.doc")
                         }
                         Divider()
-                        Button(role: .destructive) {
+                        Button {
                             reload()
                         } label: { Label("重新读取", systemImage: "arrow.clockwise") }
+                        if let p = currentPath {
+                            Button(role: .destructive) {
+                                deleteFile(p)
+                            } label: {
+                                Label("删除此文件", systemImage: "trash")
+                            }
+                        }
                     } label: { Image(systemName: "ellipsis.circle") }
                 }
             }
@@ -286,6 +293,17 @@ struct EditorView: View {
         let base = ToolRunnerWorkRoot.url.path
         let p = u.path
         return p.hasPrefix(base) ? String(p.dropFirst(base.count)) : p
+    }
+
+    private func deleteFile(_ path: String) {
+        let u = ToolRunnerWorkRoot.url.appendingPathComponent(
+            path.hasPrefix("/") ? String(path.dropFirst()) : path)
+        try? FileManager.default.removeItem(at: u)
+        currentPath = nil
+        text = ""
+        dirty = false
+        reload()
+        SideloadStore.shared.log(.info, "已删除 \(path)")
     }
 
     private func open(_ u: URL) {

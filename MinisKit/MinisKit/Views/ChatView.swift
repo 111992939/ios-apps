@@ -381,6 +381,8 @@ struct ChatView: View {
                 .background(Color(.secondarySystemBackground),
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
 
+            effortButton
+
             Button {
                 focused = false
                 engine.send(st,
@@ -604,6 +606,71 @@ struct ChatView: View {
     private var hasKey: Bool {
         guard let p = st.current else { return false }
         return !st.apiKey(for: p).isEmpty
+    }
+
+    // MARK: 思考强度快捷切换
+
+    private var currentEffort: String {
+        st.current?.reasoningEffort ?? "default"
+    }
+
+    private var effortLabel: String {
+        switch currentEffort {
+        case "low":    return "低"
+        case "medium": return "中"
+        case "high":   return "高"
+        case "none":   return "关"
+        default:       return "—"
+        }
+    }
+
+    private var effortTint: Color {
+        switch currentEffort {
+        case "low":    return .blue
+        case "medium": return .orange
+        case "high":   return .red
+        case "none":   return .secondary
+        default:       return Color(.tertiaryLabel)
+        }
+    }
+
+    private var effortButton: some View {
+        Menu {
+            ForEach([("不设置", "default"), ("低", "low"),
+                     ("中", "medium"), ("高", "high"), ("关闭", "none")],
+                    id: \.1) { item in
+                Button {
+                    setEffort(item.1)
+                } label: {
+                    if currentEffort == item.1 {
+                        Label(item.0, systemImage: "checkmark")
+                    } else {
+                        Text(item.0)
+                    }
+                }
+            }
+            Divider()
+            Text("思考强度越高，模型想得越久、越贵")
+        } label: {
+            Text(effortLabel)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(effortTint)
+                .frame(width: 26, height: 26)
+                .background(effortTint.opacity(0.14), in: Circle())
+                .overlay {
+                    Circle().stroke(effortTint.opacity(0.25), lineWidth: 0.5)
+                }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .padding(.bottom, 4)
+    }
+
+    private func setEffort(_ v: String) {
+        guard var p = st.current else { return }
+        p.reasoningEffort = (v == "default") ? nil : v
+        st.update(p)
+        st.save()
     }
 
     private var canSend: Bool {
