@@ -246,6 +246,15 @@ struct SettingsHubView: View {
                 }
 
                 NavigationLink {
+                    StorageView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("externaldrive.fill", .gray)
+                        Text("存储与清理")
+                    }
+                }
+
+                NavigationLink {
                     LogView()
                 } label: {
                     HStack(spacing: 12) {
