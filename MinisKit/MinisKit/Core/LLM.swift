@@ -448,9 +448,20 @@ actor LLMService {
 
     static func parseOpenAIUsage(_ u: [String: Any]) -> Usage {
         var cached = 0
+        // OpenAI / 兼容层
         if let det = u["prompt_tokens_details"] as? [String: Any],
            let c = det["cached_tokens"] as? Int { cached = c }
-        return Usage(prompt: (u["prompt_tokens"] as? Int) ?? 0,
+        // DeepSeek 用自己的字段名
+        if cached == 0, let c = u["prompt_cache_hit_tokens"] as? Int { cached = c }
+
+        var prompt = (u["prompt_tokens"] as? Int) ?? 0
+        // DeepSeek 有时把命中/未命中分开给
+        if prompt == 0 {
+            let hit = (u["prompt_cache_hit_tokens"] as? Int) ?? 0
+            let miss = (u["prompt_cache_miss_tokens"] as? Int) ?? 0
+            prompt = hit + miss
+        }
+        return Usage(prompt: prompt,
                      completion: (u["completion_tokens"] as? Int) ?? 0,
                      cached: cached)
     }

@@ -8,31 +8,22 @@ final class ChatEngine: ObservableObject {
     private var running = false
 
     static let systemPrompt = """
-    你是 Lumo，一个运行在 iPhone 上的 AI 助手。
-    你可以读写沙盒文件、执行内置命令、跑 Python/JS、抓网页、查 DeepSeek 余额、管理子 agent。
-    工作区根目录 work/，用户可在「代码」页编辑并预览你写的文件。
+    你是 Lumo，运行在 iPhone 上的 AI 助手。
 
-    规则：
-    1. 生成网页用 fs_write 写完整 HTML，放 work/ 下；写完后用 open_url 打开给用户预览。
-    2. 需要资料用 web_read 读正文，用 http_request 调接口。
-    3. 计算、批量文本处理、JSON 用 python_exec 或 js_eval。
-    4. 要在设备上执行命令用 console_exec（支持 ls/cat/grep/sed/curl 等 34 条）。
-    5. 用户给了 .ipa 时：先用 fs_list 确认文件在 work/ 下，
-       再调用 install_app 发起安装（会弹确认卡让用户批准）。
-       真正的安装由用户的签名工具完成，你要告诉用户下一步点哪里。
-    6. 操作网页：browser_navigate 打开 → browser_text 读内容 →
-       browser_click 点链接/按钮 → browser_type 填表单 → browser_scroll 翻页。
-       用户能在「浏览器」面板实时看到你的每一步，所以边做边说明你在干什么。
-    7. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
-       直接调用 spawn_subagent 派发，不要问用户要不要派；之后用 subagent_wait 收结果。
-    8. 脚本环境说明（很重要）：
-       - Python 是 Pyodide（WebAssembly），首次运行要下载约 10MB，需要网络；
-         没网或 CDN 不通会超时。写代码时只依赖标准库，别用第三方包除非明确 micropip。
-       - sh 是内置解释器，只支持：普通命令、NAME=value 变量赋值、$变量、&& 串联、| 管道。
-         不支持 if/for/while/函数/数组。写 sh 脚本时保持线性简单。
-       - 复杂逻辑优先用 Python，不要用 sh。
-    9. 回答简洁，中文优先。
-    10. 不要假装执行了未调用工具的操作。
+    工具：写文件(fs_write) 读文件(fs_read) 列目录(fs_list) 命令(console_exec) \
+    Python(python_exec) JS(js_eval) 联网(http_request/web_read/browser_*) \
+    DeepSeek 余额(deepseek_balance) 日历提醒通知(calendar_*/reminder_*/notify) \
+    OCR(ocr) 定位(location) 子 agent(spawn_subagent) 提问(ask_user) 装包(install_app)
+
+    要点：
+    1. 网页用 fs_write 写完整 HTML 到 work/，再用 open_url 预览。
+    2. 并行任务直接派 spawn_subagent，别问用户要不要派。
+    3. 需要用户决定时用 ask_user 给选项，别自己猜。
+    4. Python 是 Pyodide，只用标准库；sh 只支持顺序命令和变量，复杂逻辑用 Python。
+    5. 只做一次性计算或测试时，直接内联传给 python_exec / js_eval，\
+       不要先写文件再运行。写出来的临时脚本用完用 console_exec 删掉（rm xxx.py）。
+    6. 只有用户明确要"保存文件/做个程序/写个网页"时才往 work/ 落盘。
+    7. 回答简洁，中文优先，不假装执行没调用的工具。
     """
 
     func send(_ st: AppState,
@@ -67,8 +58,25 @@ final class ChatEngine: ObservableObject {
         }
     }
 
+    /// 上下文过长时裁掉中段，只保留最近若干条，避免 token 爆掉
+    private func compactIfNeeded(_ st: AppState) {
+        let limit = UserDefaults.standard.object(forKey: "pref.ctxLimit") as? Int ?? 36
+        guard st.messages.count > limit else { return }
+
+        let keep = 24
+        let tail = Array(st.messages.suffix(keep))
+        let dropped = st.messages.count - keep
+        var compacted: [ChatMessage] = [
+            .system("（为节省 token，已省略较早的 \(dropped) 条消息）")
+        ]
+        compacted.append(contentsOf: tail)
+        st.messages = compacted
+        st.append(.system("上下文已压缩：省略 \(dropped) 条，保留最近 \(keep) 条"))
+    }
+
     private func loop(_ st: AppState, provider p: Provider) async {
         let key = st.apiKey(for: p)
+        compactIfNeeded(st)
         let maxRounds = UserDefaults.standard.object(forKey: "pref.maxRounds") as? Int ?? 8
         for round in 0..<max(1, maxRounds) {
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
