@@ -61,6 +61,17 @@ final class PythonRunner: NSObject, ObservableObject {
         w.isHidden = true
         web = w
         attachToWindow(w)
+
+        // 优先用 App 内置的 Pyodide（离线可用，秒开）
+        if let dir = Bundle.main.url(forResource: "pyodide", withExtension: nil) {
+            let idx = dir.appendingPathComponent("index.html")
+            if FileManager.default.fileExists(atPath: idx.path) {
+                w.loadFileURL(idx, allowingReadAccessTo: dir)
+                return await withCheckedContinuation { c in bootWaiters.append(c) }
+            }
+        }
+
+        // 回退：从 CDN 加载
         w.loadHTMLString(html, baseURL: nil)
 
         return await withCheckedContinuation { c in bootWaiters.append(c) }

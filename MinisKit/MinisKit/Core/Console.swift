@@ -525,8 +525,13 @@ final class Console: ObservableObject {
             return o.joined(separator: "\n")
         case "cat":
             return input
+        case "echo":
+            let extra = a.joined(separator: " ")
+            return extra.isEmpty ? input : (extra + "\n" + input)
+        case "tee":
+            return input
         default:
-            return "error: 管道暂不支持 \(name)（可用 grep/wc/head/tail/sort/uniq）"
+            return "error: 管道暂不支持 \(name)（可用 grep/wc/head/tail/sort/uniq/echo）"
         }
     }
 
@@ -603,8 +608,9 @@ final class Console: ObservableObject {
         case "which":
             guard let c = args.first else { return "用法: which <命令>" }
             let known = ["ls","cd","pwd","cat","head","tail","wc","mkdir","rm","mv",
-                         "cp","echo","grep","find","js","python","curl","env","date",
-                         "sed","sort","uniq","tr","base64","sha256sum","diff","tree"]
+                         "cp","echo","grep","find","js","python","python3","py","sh",
+                         "curl","env","date","sed","sort","uniq","tr","base64",
+                         "sha256sum","md5","diff","tree","stat","touch","df","du"]
             return known.contains(c) ? "\(c): builtin (minislite)" : "\(c): 未找到"
 
         case "export", "alias":

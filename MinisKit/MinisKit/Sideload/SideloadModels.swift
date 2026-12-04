@@ -57,7 +57,7 @@ enum BackendMode: String, Codable, CaseIterable, Identifiable {
         switch self {
         case .remoteSigner: return "远程签名服务"
         case .altServer:    return "局域网 AltServer"
-        case .localOnly:    return "设备本地签名"
+        case .localOnly:    return "设备本地签名（未集成）"
         }
     }
 }

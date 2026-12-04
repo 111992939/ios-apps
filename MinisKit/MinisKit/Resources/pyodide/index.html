@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html>
+<head><meta charset="utf-8"></head>
+<body>
+<script src="pyodide.js"></script>
+<script>
+let py = null;
+let buf = [];
+
+function post(o){ window.webkit.messageHandlers.py.postMessage(o); }
+
+(async function boot(){
+  try {
+    py = await loadPyodide({ indexURL: "./" });
+    py.setStdout({ batched: function(s){ buf.push(s); } });
+    py.setStderr({ batched: function(s){ buf.push(s); } });
+    post({type:"ready"});
+  } catch (e) {
+    post({type:"error", text: "本地运行时加载失败: " + String(e)});
+  }
+})();
+
+async function runCode(id, code){
+  buf = [];
+  let ret = "";
+  if (!py) {
+    post({type:"result", id:id, text:"error: Python 运行时未就绪"});
+    return;
+  }
+  try {
+    const r = await py.runPythonAsync(code);
+    if (r !== undefined && r !== null) ret = String(r);
+  } catch (e) {
+    buf.push("Traceback:\n" + String(e));
+  }
+  const out = buf.join("\n");
+  post({type:"result", id:id, text:(out ? out + "\n" : "") + ret});
+}
+</script>
+</body>
+</html>

@@ -189,7 +189,7 @@ struct SideloadSettingsView: View {
         case .altServer:
             return "填局域网内 AltServer 的地址，例如 http://192.168.1.10:6969。需要电脑与手机同一 Wi-Fi。"
         case .localOnly:
-            return "SideStore 路线：需引入开源 AltSign。当前为接入点，未链接时会报错。"
+            return "此模式需要额外集成开源的 AltSign 库，本版本未包含。有证书的话请直接用「万能签」签名，不需要在这里配置。"
         }
     }
 

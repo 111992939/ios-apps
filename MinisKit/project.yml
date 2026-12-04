@@ -20,6 +20,9 @@ targets:
       - path: MinisKit
         excludes:
           - "Info.plist"
+          - "Resources"
+      - path: MinisKit/Resources/pyodide
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit
