@@ -170,16 +170,9 @@ struct ChatView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .principal) {
-                Button {
-                    showModels = true
-                } label: {
-                    HStack(spacing: 3) {
-                        Text(hasKey ? (st.current?.name ?? "Lumo") : "Lumo")
-                            .font(.headline)
-                        Image(systemName: "chevron.down")
-                            .font(.system(size: 9, weight: .semibold))
-                    }
-                    .foregroundStyle(.primary)
+                VStack(spacing: 0) {
+                    providerMenu
+                    modelMenu
                 }
             }
             ToolbarItem(placement: .topBarLeading) {
@@ -488,7 +481,85 @@ struct ChatView: View {
         }
     }
 
-    /// 模型短名，用于输入栏胶囊
+    // MARK: 顶部两级切换
+
+    /// 上：服务商
+    private var providerMenu: some View {
+        Menu {
+            ForEach(st.providers) { p in
+                Button {
+                    st.currentProviderID = p.id
+                    st.save()
+                } label: {
+                    if p.id == st.current?.id {
+                        Label(p.name, systemImage: "checkmark")
+                    } else {
+                        Text(p.name)
+                    }
+                }
+            }
+            Divider()
+            Button("管理配置…") { showModels = true }
+        } label: {
+            HStack(spacing: 2) {
+                Text(hasKey ? (st.current?.name ?? "Lumo") : "Lumo")
+                    .font(.system(size: 14, weight: .semibold))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 7, weight: .bold))
+                    .offset(y: -0.5)
+            }
+            .foregroundStyle(.primary)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+    }
+
+    /// 下：具体模型
+    private var modelMenu: some View {
+        Menu {
+            ForEach(currentModels, id: \.self) { m in
+                Button {
+                    setModel(m)
+                } label: {
+                    if m == st.current?.model {
+                        Label(m, systemImage: "checkmark")
+                    } else {
+                        Text(m)
+                    }
+                }
+            }
+            Divider()
+            Button("从云端拉取…") { showModels = true }
+        } label: {
+            HStack(spacing: 2) {
+                Text(shortModel)
+                    .font(.system(size: 10))
+                    .foregroundStyle(.secondary)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 6, weight: .bold))
+                    .foregroundStyle(.tertiary)
+            }
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+    }
+
+    private var currentModels: [String] {
+        guard let p = st.current else { return [] }
+        if !p.models.isEmpty { return p.models }
+        var list = ModelSuggestions.forKind(p.kind, baseURL: p.baseURL)
+        if !list.contains(p.model) { list.insert(p.model, at: 0) }
+        return list
+    }
+
+    private func setModel(_ m: String) {
+        guard var p = st.current else { return }
+        p.model = m
+        st.update(p)
+        st.save()
+    }
+
+    /// 模型短名，用于第二行
     private var shortModel: String {
         let m = st.current?.model ?? "模型"
         let tail = m.split(separator: "/").last.map(String.init) ?? m
