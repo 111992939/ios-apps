@@ -176,3 +176,53 @@ enum PluginRunner {
         return "(插件没有返回值)"
     }
 }
+
+// MARK: - 容错解码（JSON 里缺字段也能读）
+
+extension PluginTool {
+    enum CodingKeys: String, CodingKey {
+        case name, description, params, required, script
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "unnamed"
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        params = try c.decodeIfPresent([String: String].self, forKey: .params) ?? [:]
+        required = try c.decodeIfPresent([String].self, forKey: .required) ?? []
+        script = try c.decodeIfPresent(String.self, forKey: .script) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(description, forKey: .description)
+        try c.encode(params, forKey: .params)
+        try c.encode(required, forKey: .required)
+        try c.encode(script, forKey: .script)
+    }
+}
+
+extension Plugin {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "未命名插件"
+        version = try c.decodeIfPresent(String.self, forKey: .version) ?? "1.0"
+        author = try c.decodeIfPresent(String.self, forKey: .author) ?? ""
+        summary = try c.decodeIfPresent(String.self, forKey: .summary) ?? ""
+        enabled = try c.decodeIfPresent(Bool.self, forKey: .enabled) ?? true
+        tools = try c.decodeIfPresent([PluginTool].self, forKey: .tools) ?? []
+        fileName = try c.decodeIfPresent(String.self, forKey: .fileName) ?? ""
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(name, forKey: .name)
+        try c.encode(version, forKey: .version)
+        try c.encode(author, forKey: .author)
+        try c.encode(summary, forKey: .summary)
+        try c.encode(enabled, forKey: .enabled)
+        try c.encode(tools, forKey: .tools)
+    }
+}
