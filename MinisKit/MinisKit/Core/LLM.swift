@@ -131,7 +131,23 @@ actor LLMService {
         for m in msgs {
             switch m.role {
             case .user, .system:
-                out.append(["role": "user", "content": m.text])
+                if let img = m.imageData, m.role == .user {
+                    let b64 = img.base64EncodedString()
+                    var parts: [[String: Any]] = []
+                    if !m.text.isEmpty {
+                        parts.append(["type": "text", "text": m.text])
+                    }
+                    parts.append([
+                        "type": "image_url",
+                        "image_url": ["url": "data:image/jpeg;base64,\(b64)"]
+                    ])
+                    out.append(["role": "user", "content": parts])
+                } else if let ft = m.fileText, m.role == .user {
+                    let body = "\(m.text)\n\n[附件 \(m.fileName ?? "文件")]\n\(ft)"
+                    out.append(["role": "user", "content": body])
+                } else {
+                    out.append(["role": "user", "content": m.text])
+                }
             case .assistant:
                 var d: [String: Any] = ["role": "assistant", "content": m.text]
                 if !m.toolCalls.isEmpty {
@@ -225,7 +241,26 @@ actor LLMService {
         for m in msgs {
             switch m.role {
             case .user, .system:
-                out.append(["role": "user", "content": m.text])
+                if let img = m.imageData, m.role == .user {
+                    var parts: [[String: Any]] = []
+                    if !m.text.isEmpty {
+                        parts.append(["type": "text", "text": m.text])
+                    }
+                    parts.append([
+                        "type": "image",
+                        "source": [
+                            "type": "base64",
+                            "media_type": "image/jpeg",
+                            "data": img.base64EncodedString()
+                        ]
+                    ])
+                    out.append(["role": "user", "content": parts])
+                } else if let ft = m.fileText, m.role == .user {
+                    let body = "\(m.text)\n\n[附件 \(m.fileName ?? "文件")]\n\(ft)"
+                    out.append(["role": "user", "content": body])
+                } else {
+                    out.append(["role": "user", "content": m.text])
+                }
             case .assistant:
                 var parts: [[String: Any]] = []
                 if !m.text.isEmpty { parts.append(["type": "text", "text": m.text]) }
@@ -315,7 +350,24 @@ actor LLMService {
         for m in msgs {
             switch m.role {
             case .user, .system:
-                out.append(["role": "user", "parts": [["text": m.text]]])
+                if let img = m.imageData, m.role == .user {
+                    var parts: [[String: Any]] = []
+                    if !m.text.isEmpty {
+                        parts.append(["text": m.text])
+                    }
+                    parts.append([
+                        "inline_data": [
+                            "mime_type": "image/jpeg",
+                            "data": img.base64EncodedString()
+                        ]
+                    ])
+                    out.append(["role": "user", "parts": parts])
+                } else if let ft = m.fileText, m.role == .user {
+                    let body = "\(m.text)\n\n[附件 \(m.fileName ?? "文件")]\n\(ft)"
+                    out.append(["role": "user", "parts": [["text": body]]])
+                } else {
+                    out.append(["role": "user", "parts": [["text": m.text]]])
+                }
             case .assistant:
                 var parts: [[String: Any]] = []
                 if !m.text.isEmpty { parts.append(["text": m.text]) }

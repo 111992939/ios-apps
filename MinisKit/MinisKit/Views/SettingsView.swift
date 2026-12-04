@@ -411,7 +411,7 @@ struct ProviderEditor: View {
         } header: {
             Text("额外请求头")
         } footer: {
-            Text("JSON，例如 {\"X-Title\": \"MinisKit\"}")
+            Text("JSON，例如 {\"X-Title\": \"Lumo\"}")
         }
 
         Section {

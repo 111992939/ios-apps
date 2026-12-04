@@ -74,6 +74,11 @@ struct ChatMessage: Identifiable, Equatable, Codable {
     var toolCalls: [ToolCall] = []
     var toolName: String? = nil
     var toolCallID: String? = nil
+    /// 用户附带的图片（已压缩的 JPEG）
+    var imageData: Data? = nil
+    /// 用户附带的文本文件内容
+    var fileText: String? = nil
+    var fileName: String? = nil
 
     static func user(_ t: String) -> ChatMessage { .init(role: .user, text: t) }
     static func assistant(_ t: String) -> ChatMessage { .init(role: .assistant, text: t) }

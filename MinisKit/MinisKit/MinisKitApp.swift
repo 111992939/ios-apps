@@ -95,6 +95,40 @@ struct RootTabView: View {
     @State private var tab = 0
     @StateObject private var browser = BrowserBus.shared
     @StateObject private var prefs = Prefs.shared
+    @StateObject private var ask = AskBus.shared
+    @StateObject private var share = ShareBus.shared
+
+    enum ActiveSheet: Identifiable {
+        case ask(AskBus.Question)
+        case share(URL)
+        case browser
+
+        var id: String {
+            switch self {
+            case .ask(let q):   return "ask-\(q.id.uuidString)"
+            case .share(let u): return "share-\(u.lastPathComponent)"
+            case .browser:      return "browser"
+            }
+        }
+    }
+
+    /// 三个来源合并成一个 sheet，避免多个 .sheet 互相抢占
+    private var activeSheet: Binding<ActiveSheet?> {
+        Binding(
+            get: {
+                if let q = ask.pending { return .ask(q) }
+                if let s = share.item { return .share(s.url) }
+                if browser.isOpen { return .browser }
+                return nil
+            },
+            set: { v in
+                guard v == nil else { return }
+                if ask.pending != nil { ask.cancel() }
+                share.item = nil
+                browser.isOpen = false
+            }
+        )
+    }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -122,8 +156,15 @@ struct RootTabView: View {
         }
         .modifier(TabBarGlass())
         .preferredColorScheme(prefs.colorScheme)
-        .sheet(isPresented: $browser.isOpen) {
-            WebSheet()
+        .sheet(item: activeSheet) { item in
+            switch item {
+            case .ask(let q):
+                AskCard(q: q)
+            case .share(let url):
+                ShareSheet(url: url)
+            case .browser:
+                WebSheet()
+            }
         }
     }
 }
@@ -164,6 +205,19 @@ struct SettingsHubView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text("签名后端")
                             Text(sideload.config.mode.label)
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink {
+                    PluginsView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("puzzlepiece.extension.fill", .purple)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("插件")
+                            Text("\(PluginStore.shared.plugins.count) 个 · \(PluginRegistry.specs.count) 个工具")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                     }

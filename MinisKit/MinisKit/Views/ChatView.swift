@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import PhotosUI
 
 @MainActor
 final class ChatEngine: ObservableObject {
@@ -7,7 +8,7 @@ final class ChatEngine: ObservableObject {
     private var running = false
 
     static let systemPrompt = """
-    你是 MinisKit，一个运行在 iPhone 上的 AI 助手。
+    你是 Lumo，一个运行在 iPhone 上的 AI 助手。
     你可以读写沙盒文件、执行内置命令、跑 Python/JS、抓网页、查 DeepSeek 余额、管理子 agent。
     工作区根目录 work/，用户可在「代码」页编辑并预览你写的文件。
 
@@ -25,9 +26,13 @@ final class ChatEngine: ObservableObject {
     8. 不要假装执行了未调用工具的操作。
     """
 
-    func send(_ st: AppState) {
+    func send(_ st: AppState,
+              image: Data? = nil,
+              fileText: String? = nil,
+              fileName: String? = nil) {
         let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, !running else { return }
+        let hasAttachment = image != nil || fileText != nil
+        guard !text.isEmpty || hasAttachment, !running else { return }
 
         guard let p = st.current else {
             st.append(.assistant("还没有模型。点左上角 ⚙️ → 模型与密钥 添加一个。"))
@@ -39,7 +44,11 @@ final class ChatEngine: ObservableObject {
         }
 
         draft = ""
-        st.append(.user(text))
+        var msg = ChatMessage(role: .user, text: text)
+        msg.imageData = image
+        msg.fileText = fileText
+        msg.fileName = fileName
+        st.append(msg)
         st.busy = true
         running = true
         Task {
@@ -100,6 +109,11 @@ struct ChatView: View {
     @State private var showTools = false
     @ObservedObject private var browser = BrowserBus.shared
     @State private var showModels = false
+    @State private var pendingImage: Data?
+    @State private var pendingFileText: String?
+    @State private var pendingFileName: String?
+    @State private var showPhoto = false
+    @State private var photoItem: PhotosPickerItem?
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -156,7 +170,7 @@ struct ChatView: View {
                     showModels = true
                 } label: {
                     HStack(spacing: 3) {
-                        Text(hasKey ? (st.current?.name ?? "MinisKit") : "MinisKit")
+                        Text(hasKey ? (st.current?.name ?? "Lumo") : "Lumo")
                             .font(.headline)
                         Image(systemName: "chevron.down")
                             .font(.system(size: 9, weight: .semibold))
@@ -194,6 +208,19 @@ struct ChatView: View {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("完成") { focused = false }
+            }
+        }
+        .photosPicker(isPresented: $showPhoto,
+                      selection: $photoItem,
+                      matching: .images)
+        .onChange(of: photoItem) { _, item in
+            guard let item = item else { return }
+            Task {
+                if let raw = try? await item.loadTransferable(type: Data.self),
+                   let small = compressImage(raw) {
+                    await MainActor.run { pendingImage = small }
+                }
+                await MainActor.run { photoItem = nil }
             }
         }
         .sheet(isPresented: $showModels) {
@@ -239,7 +266,7 @@ struct ChatView: View {
             }
 
             VStack(spacing: 6) {
-                Text("MinisKit")
+                Text("Lumo")
                     .font(.system(size: 26, weight: .bold, design: .rounded))
                 Text("写网页 · 跑 Python · 管子 agent · 装 IPA")
                     .font(.footnote)
@@ -282,21 +309,57 @@ struct ChatView: View {
     // MARK: 输入栏
 
     private var inputBar: some View {
-        HStack(alignment: .bottom, spacing: 8) {
+        VStack(alignment: .leading, spacing: 6) {
+            if pendingImage != nil || pendingFileText != nil {
+                attachmentStrip
+            }
+
+            HStack(alignment: .bottom, spacing: 8) {
+                Menu {
+                    Button {
+                        showPhoto = true
+                    } label: {
+                        Label("照片", systemImage: "photo")
+                    }
+                    Button {
+                        pickFile()
+                    } label: {
+                        Label("文件", systemImage: "doc.text")
+                    }
+                } label: {
+                    Image(systemName: "plus.circle.fill")
+                        .font(.system(size: 23))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(.bottom, 6)
+                }
             Button {
                 showModels = true
             } label: {
-                HStack(spacing: 3) {
-                    Image(systemName: "cube.fill")
-                        .font(.system(size: 8, weight: .semibold))
+                HStack(spacing: 5) {
+                    ZStack {
+                        Circle()
+                            .fill(LinearGradient(
+                                colors: [Color.accentColor,
+                                         Color.accentColor.opacity(0.62)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing))
+                            .frame(width: 17, height: 17)
+                        Image(systemName: "sparkle")
+                            .font(.system(size: 8, weight: .bold))
+                            .foregroundStyle(.white)
+                    }
                     Text(shortModel)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
                 }
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 8)
-                .padding(.vertical, 6)
-                .background(Color(.secondarySystemBackground), in: Capsule())
+                .padding(.leading, 4)
+                .padding(.trailing, 10)
+                .padding(.vertical, 5)
+                .background(.ultraThinMaterial, in: Capsule())
+                .overlay {
+                    Capsule().stroke(Color.primary.opacity(0.07), lineWidth: 0.5)
+                }
             }
 
             TextField("问点什么…", text: $engine.draft, axis: .vertical)
@@ -309,19 +372,93 @@ struct ChatView: View {
 
             Button {
                 focused = false
-                engine.send(st)
+                engine.send(st,
+                            image: pendingImage,
+                            fileText: pendingFileText,
+                            fileName: pendingFileName)
+                pendingImage = nil
+                pendingFileText = nil
+                pendingFileName = nil
             } label: {
                 Image(systemName: st.busy ? "hourglass" : "arrow.up.circle.fill")
                     .font(.system(size: 31))
                     .foregroundStyle(canSend ? Color.accentColor : Color(.tertiaryLabel))
             }
             .disabled(!canSend)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(.ultraThinMaterial)
+            .overlay(alignment: .top) {
+                Divider()
+            }
+        }
+    }
+
+    private var attachmentStrip: some View {
+        HStack(spacing: 8) {
+            if let data = pendingImage, let ui = UIImage(data: data) {
+                ZStack(alignment: .topTrailing) {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: 56, height: 56)
+                        .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    Button {
+                        pendingImage = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 15))
+                            .foregroundStyle(.white, .black.opacity(0.55))
+                    }
+                    .offset(x: 5, y: -5)
+                }
+            }
+
+            if pendingFileText != nil {
+                HStack(spacing: 6) {
+                    Image(systemName: "doc.text.fill")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.tint)
+                    Text(pendingFileName ?? "文件")
+                        .font(.system(size: 11))
+                        .lineLimit(1)
+                    Button {
+                        pendingFileText = nil
+                        pendingFileName = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 6)
+                .background(Color(.secondarySystemBackground), in: Capsule())
+            }
+
+            Spacer()
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.ultraThinMaterial)
-        .overlay(alignment: .top) {
-            Divider()
+        .padding(.top, 8)
+    }
+
+    private func pickFile() {
+        FilePick.pick([.text, .data, .json, .item]) { url in
+            guard let url = url else { return }
+            Task { @MainActor in
+                guard let raw = try? Data(contentsOf: url) else { return }
+                if raw.count > 300_000 {
+                    AppState.shared.append(.assistant("文件太大（\(raw.count / 1024) KB），请选 300 KB 以内的文本文件。"))
+                    return
+                }
+                guard let text = String(data: raw, encoding: .utf8) else {
+                    AppState.shared.append(.assistant("这个文件不是纯文本，AI 读不了。图片请用「照片」。"))
+                    return
+                }
+                pendingFileText = String(text.prefix(60_000))
+                pendingFileName = url.lastPathComponent
+            }
         }
     }
 
@@ -338,7 +475,22 @@ struct ChatView: View {
     }
 
     private var canSend: Bool {
-        !st.busy && !engine.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        guard !st.busy else { return false }
+        let hasText = !engine.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        return hasText || pendingImage != nil || pendingFileText != nil
+    }
+}
+
+/// 压缩图片，控制 token 消耗
+func compressImage(_ data: Data, maxSide: CGFloat = 1024) -> Data? {
+    guard let img = UIImage(data: data) else { return nil }
+    let w = img.size.width, h = img.size.height
+    guard w > 0, h > 0 else { return nil }
+    let scale = min(1, maxSide / max(w, h))
+    let size = CGSize(width: w * scale, height: h * scale)
+    let renderer = UIGraphicsImageRenderer(size: size)
+    return renderer.jpegData(withCompressionQuality: 0.72) { _ in
+        img.draw(in: CGRect(origin: .zero, size: size))
     }
 }
 
@@ -353,6 +505,23 @@ struct MessageRow: View {
         case .user:
             HStack {
                 Spacer(minLength: 50)
+                if let data = msg.imageData, let ui = UIImage(data: data) {
+                    Image(uiImage: ui)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxHeight: 190)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                }
+                if let ft = msg.fileText {
+                    HStack(spacing: 5) {
+                        Image(systemName: "doc.text.fill").font(.system(size: 10))
+                        Text(msg.fileName ?? "文件").font(.system(size: 11))
+                        Text("(\(ft.count) 字)").font(.system(size: 10)).opacity(0.7)
+                    }
+                    .foregroundStyle(.white.opacity(0.9))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.white.opacity(0.16), in: Capsule())
+                }
                 Text(msg.text)
                     .font(.system(size: font))
                     .foregroundStyle(.white)

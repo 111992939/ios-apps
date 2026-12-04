@@ -138,14 +138,17 @@ actor ToolRunner {
                  required: ["url"])
     ]
 
-    /// 全部工具 = 基础 + 记忆 + 技能 + 系统
-    static let specs: [ToolSpec] = {
+    /// 全部工具 = 基础 + 记忆 + 技能 + 系统 + 安装 + 提问 + 插件
+    static var specs: [ToolSpec] {
         var all = baseSpecsValue
         all += memorySpecs
         all += skillSpecs
         all += systemSpecs
+        all += installSpecs
+        all.append(askSpec)
+        all += PluginRegistry.specs
         return all
-    }()
+    }
 
     // MARK: 分发
 
@@ -307,9 +310,69 @@ actor ToolRunner {
         case "browser_back":
             return await BrowserBus.shared.goBack()
 
+        case "ask_user":
+            let q = args["question"] as? String ?? "请选择"
+            let raw = args["options"] as? String ?? ""
+            let opts = raw.split(separator: "|")
+                .map { $0.trimmingCharacters(in: .whitespaces) }
+                .filter { !$0.isEmpty }
+            let multi = args["multi"] as? Bool ?? false
+            guard !opts.isEmpty else {
+                return "error: 至少要给一个选项"
+            }
+            return await AskBus.shared.ask(AskBus.Question(
+                prompt: q,
+                options: Array(opts.prefix(4)),
+                multiSelect: multi,
+                allowOther: true))
+
+        case "install_app":
+            return await installApp(args)
+
+        case "share_file":
+            let raw = args["path"] as? String ?? ""
+            let url = resolve(raw)
+            guard FileManager.default.fileExists(atPath: url.path) else {
+                return "error: 找不到 \(raw)"
+            }
+            await MainActor.run { ShareBus.shared.share(url) }
+            return "已打开分享面板"
+
         default:
+            if let tool = PluginRegistry.tool(named: name) {
+                return await PluginRunner.run(tool, arguments: arguments)
+            }
             return "error: 未知工具 \(name)"
         }
+    }
+
+    // MARK: 安装
+
+    private func installApp(_ args: [String: Any]) async -> String {
+        let raw = args["path"] as? String ?? ""
+        let given = args["name"] as? String ?? ""
+        let name = given.isEmpty ? (raw as NSString).lastPathComponent : given
+
+        let url = resolve(raw)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            return "error: 找不到文件 \(raw)（当前目录 work/）"
+        }
+
+        let answer = await AskBus.shared.ask(AskBus.Question(
+            prompt: """
+            要安装「\(name)」吗？
+
+            iOS 不允许 App 内直接安装。点「允许」后会弹出分享面板，请选择「万能签」或其他签名工具完成签名安装。
+            """,
+            options: ["允许", "取消"],
+            multiSelect: false,
+            allowOther: false))
+
+        guard answer == "允许" else {
+            return "用户取消了安装"
+        }
+        await MainActor.run { ShareBus.shared.share(url) }
+        return "已把 \(name) 交给分享面板。请在弹出的菜单里选「万能签」完成签名。"
     }
 
     // MARK: 文件系统
