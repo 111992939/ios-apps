@@ -117,6 +117,7 @@ struct ChatView: View {
     @FocusState private var focused: Bool
     @State private var showTools = false
     @ObservedObject private var browser = BrowserBus.shared
+    @ObservedObject private var wallpaper = Wallpaper.shared
     @State private var showModels = false
     @State private var pendingImage: Data?
     @State private var pendingFileText: String?
@@ -162,7 +163,21 @@ struct ChatView: View {
                 .padding(.bottom, 4)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(Color(.systemBackground))
+            .background {
+                if let img = wallpaper.image {
+                    ZStack {
+                        Image(uiImage: img)
+                            .resizable()
+                            .scaledToFill()
+                            .ignoresSafeArea()
+                        (wallpaper.isDark ? Color.black : Color.white)
+                            .opacity(wallpaper.isDark ? 0.62 : 0.72)
+                            .ignoresSafeArea()
+                    }
+                } else {
+                    Color(.systemBackground).ignoresSafeArea()
+                }
+            }
             .onTapGesture { focused = false }
             .onChange(of: st.messages.count) { _, _ in
                 withAnimation { proxy.scrollTo("bottom", anchor: .bottom) }

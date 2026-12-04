@@ -104,6 +104,7 @@ struct RootTabView: View {
     @StateObject private var prefs = Prefs.shared
     @StateObject private var ask = AskBus.shared
     @StateObject private var share = ShareBus.shared
+    @StateObject private var wallpaper = Wallpaper.shared
 
     enum ActiveSheet: Identifiable {
         case ask(AskBus.Question)
@@ -161,6 +162,8 @@ struct RootTabView: View {
                 .tabItem { Label("侧载", systemImage: "shippingbox.fill") }
                 .tag(4)
         }
+        .tint(wallpaper.image == nil ? Color.accentColor : wallpaper.accent)
+        .onAppear { Wallpaper.shared.load() }
         .modifier(TabBarGlass())
         .preferredColorScheme(prefs.colorScheme)
         .sheet(item: activeSheet) { item in
@@ -205,15 +208,46 @@ struct SettingsHubView: View {
 
             Section {
                 NavigationLink {
-                    SideloadSettingsView()
+                    CodecToolView()
                 } label: {
                     HStack(spacing: 12) {
-                        icon("checkmark.seal.fill", .green)
+                        icon("curlybraces.square.fill", .blue)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text("签名后端")
-                            Text(sideload.config.mode.label)
+                            Text("编码工具箱")
+                            Text("Base64 · URL · Hex · JWT · 时间戳")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
+                    }
+                }
+
+                NavigationLink {
+                    RegexToolView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("textformat.abc", .orange)
+                        Text("正则测试")
+                    }
+                }
+
+                NavigationLink {
+                    MockServerView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("server.rack", .green)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Mock 服务")
+                            Text("本地起接口，前端直接调")
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+
+                NavigationLink {
+                    ResponsivePreviewView()
+                } label: {
+                    HStack(spacing: 12) {
+                        icon("rectangle.on.rectangle", .pink)
+                        Text("响应式预览")
                     }
                 }
 

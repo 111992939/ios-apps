@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import PhotosUI
 
 /// 用户可调偏好，存 UserDefaults
 @MainActor
@@ -79,6 +80,8 @@ final class Prefs: ObservableObject {
 @MainActor
 struct PreferencesView: View {
     @ObservedObject private var prefs = Prefs.shared
+    @ObservedObject private var wallpaper = Wallpaper.shared
+    @State private var wallItem: PhotosPickerItem?
     @EnvironmentObject private var ai: AppState
     @EnvironmentObject private var sideload: SideloadStore
 
@@ -95,6 +98,43 @@ struct PreferencesView: View {
                     Text("深色").tag(2)
                 }
                 .pickerStyle(.segmented)
+            }
+
+            Section {
+                PhotosPicker(selection: $wallItem, matching: .images) {
+                    Label(wallpaper.image == nil ? "选择壁纸" : "换一张壁纸",
+                          systemImage: "photo.on.rectangle.angled")
+                }
+                .onChange(of: wallItem) { _, item in
+                    guard let item = item else { return }
+                    Task {
+                        if let d = try? await item.loadTransferable(type: Data.self),
+                           let img = UIImage(data: d) {
+                            await MainActor.run { wallpaper.set(img) }
+                        }
+                        await MainActor.run { wallItem = nil }
+                    }
+                }
+
+                if let img = wallpaper.image {
+                    Image(uiImage: img)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(height: 88)
+                        .frame(maxWidth: .infinity)
+                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    HStack(spacing: 8) {
+                        Circle().fill(wallpaper.accent).frame(width: 18, height: 18)
+                        Text("提取的主题色").font(.caption).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("移除", role: .destructive) { wallpaper.remove() }
+                            .font(.footnote)
+                    }
+                }
+            } header: {
+                Text("对话背景")
+            } footer: {
+                Text("选一张图，App 会自动提取主色作为主题色，并根据明暗调整遮罩。")
             }
 
             Section {

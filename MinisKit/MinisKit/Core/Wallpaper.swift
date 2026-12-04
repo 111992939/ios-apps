@@ -1,0 +1,140 @@
+import SwiftUI
+import CoreImage
+
+/// 对话页壁纸 + 从图片提取主色做主题色
+@MainActor
+final class Wallpaper: ObservableObject {
+    static let shared = Wallpaper()
+
+    @Published var image: UIImage?
+    @Published var accent: Color = .accentColor
+    @Published var isDark = false
+    @Published var enabled = false
+
+    private let fm = FileManager.default
+    var fileURL: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("wallpaper.jpg")
+    }
+
+    init() { load() }
+
+    func load() {
+        enabled = UserDefaults.standard.bool(forKey: "pref.wallpaperOn")
+        guard enabled else { return }
+        guard let d = try? Data(contentsOf: fileURL),
+              let img = UIImage(data: d) else {
+            enabled = false
+            return
+        }
+        image = img
+        apply(from: img, persist: false)
+    }
+
+    func set(_ img: UIImage) {
+        // 压缩存储，避免占空间
+        let small = Self.downscale(img, maxSide: 1400)
+        if let d = small.jpegData(compressionQuality: 0.82) {
+            try? d.write(to: fileURL, options: .atomic)
+        }
+        image = small
+        enabled = true
+        UserDefaults.standard.set(true, forKey: "pref.wallpaperOn")
+        apply(from: small, persist: true)
+    }
+
+    func remove() {
+        image = nil
+        enabled = false
+        accent = .accentColor
+        isDark = false
+        UserDefaults.standard.set(false, forKey: "pref.wallpaperOn")
+        try? fm.removeItem(at: fileURL)
+    }
+
+    // MARK: 取色
+
+    private func apply(from img: UIImage, persist: Bool) {
+        guard let c = Self.averageColor(img) else { return }
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        c.getRed(&r, green: &g, blue: &b, alpha: &a)
+
+        // 饱和一点，避免灰扑扑
+        let hsv = Self.rgbToHSV(r, g, b)
+        let boosted = Self.hsvToRGB(hsv.h,
+                                    min(1, max(0.55, hsv.s)),
+                                    min(0.9, max(0.45, hsv.v)))
+
+        accent = Color(red: Double(boosted.r),
+                       green: Double(boosted.g),
+                       blue: Double(boosted.b))
+
+        // 亮度决定遮罩深浅
+        let lum = 0.299 * r + 0.587 * g + 0.114 * b
+        isDark = lum < 0.5
+    }
+
+    static func averageColor(_ img: UIImage) -> UIColor? {
+        guard let ci = CIImage(image: img) else { return nil }
+        let e = ci.extent
+        guard let f = CIFilter(name: "CIAreaAverage", parameters: [
+            kCIInputImageKey: ci,
+            kCIInputExtentKey: CIVector(x: e.origin.x, y: e.origin.y,
+                                        z: e.width, w: e.height)
+        ]), let out = f.outputImage else { return nil }
+
+        var px = [UInt8](repeating: 0, count: 4)
+        let ctx = CIContext(options: [.workingColorSpace: CGColorSpaceCreateDeviceRGB()])
+        ctx.render(out, toBitmap: &px, rowBytes: 4,
+                   bounds: CGRect(x: 0, y: 0, width: 1, height: 1),
+                   format: .RGBA8,
+                   colorSpace: CGColorSpaceCreateDeviceRGB())
+        return UIColor(red: CGFloat(px[0]) / 255,
+                       green: CGFloat(px[1]) / 255,
+                       blue: CGFloat(px[2]) / 255,
+                       alpha: 1)
+    }
+
+    static func downscale(_ img: UIImage, maxSide: CGFloat) -> UIImage {
+        let w = img.size.width, h = img.size.height
+        guard w > 0, h > 0 else { return img }
+        let s = min(1, maxSide / max(w, h))
+        guard s < 1 else { return img }
+        let size = CGSize(width: w * s, height: h * s)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            img.draw(in: CGRect(origin: .zero, size: size))
+        }
+    }
+
+    // MARK: HSV
+
+    private static func rgbToHSV(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat)
+        -> (h: CGFloat, s: CGFloat, v: CGFloat) {
+        let mx = max(r, g, b), mn = min(r, g, b)
+        let d = mx - mn
+        var h: CGFloat = 0
+        if d > 0 {
+            if mx == r { h = ((g - b) / d).truncatingRemainder(dividingBy: 6) }
+            else if mx == g { h = (b - r) / d + 2 }
+            else { h = (r - g) / d + 4 }
+            h /= 6
+            if h < 0 { h += 1 }
+        }
+        return (h, mx == 0 ? 0 : d / mx, mx)
+    }
+
+    private static func hsvToRGB(_ h: CGFloat, _ s: CGFloat, _ v: CGFloat)
+        -> (r: CGFloat, g: CGFloat, b: CGFloat) {
+        let i = Int(h * 6)
+        let f = h * 6 - CGFloat(i)
+        let p = v * (1 - s), q = v * (1 - f * s), t = v * (1 - (1 - f) * s)
+        switch i % 6 {
+        case 0: return (v, t, p)
+        case 1: return (q, v, p)
+        case 2: return (p, v, t)
+        case 3: return (p, q, v)
+        case 4: return (t, p, v)
+        default: return (v, p, q)
+        }
+    }
+}
