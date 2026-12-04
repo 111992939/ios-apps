@@ -9,6 +9,8 @@ final class AppState: ObservableObject {
     @Published var providers: [Provider] = []
     @Published var currentProviderID: UUID?
     @Published var messages: [ChatMessage] = []
+    @Published var conversations: [Conversation] = []
+    @Published var currentID = UUID()
     @Published var busy = false
     @Published var consoleLines: [ConsoleLine] = []
     @Published var statusText = ""
@@ -16,7 +18,14 @@ final class AppState: ObservableObject {
     private let providersKey = "providers.v1"
     private let currentKey   = "currentProvider.v1"
 
-    /// 对话记录文件
+    /// 会话列表文件
+    private var conversationsURL: URL {
+        let d = FileManager.default.urls(for: .documentDirectory,
+                                        in: .userDomainMask)[0]
+        return d.appendingPathComponent("conversations.json")
+    }
+
+    /// 旧版单会话文件（迁移用）
     private var messagesURL: URL {
         let d = FileManager.default.urls(for: .documentDirectory,
                                          in: .userDomainMask)[0]
@@ -48,7 +57,7 @@ final class AppState: ObservableObject {
             currentProviderID = u
         }
         if currentProviderID == nil { currentProviderID = providers.first?.id }
-        loadMessages()
+        loadConversations()
     }
 
     func save() {
@@ -95,9 +104,91 @@ final class AppState: ObservableObject {
     func clearChat() {
         messages.removeAll()
         saveMessages()
+        saveCurrentMessages()
+        saveConversations()
     }
 
-    // MARK: 对话持久化
+    // MARK: 会话管理
+
+    func loadConversations() {
+        if let d = try? Data(contentsOf: conversationsURL),
+           let v = try? JSONDecoder().decode([Conversation].self, from: d),
+           !v.isEmpty {
+            conversations = v.sorted { $0.updatedAt > $1.updatedAt }
+            currentID = conversations[0].id
+            messages = conversations[0].messages
+            return
+        }
+        // 迁移旧版单会话
+        var migrated: [ChatMessage] = []
+        if let d = try? Data(contentsOf: messagesURL),
+           let v = try? JSONDecoder().decode([ChatMessage].self, from: d) {
+            migrated = v
+        }
+        var c = Conversation(title: migrated.isEmpty ? "新对话" : "历史对话")
+        c.messages = migrated
+        conversations = [c]
+        currentID = c.id
+        messages = migrated
+        saveConversations()
+    }
+
+    func newConversation() {
+        saveCurrentMessages()
+        var c = Conversation()
+        c.title = "新对话"
+        conversations.insert(c, at: 0)
+        currentID = c.id
+        messages = []
+        saveConversations()
+    }
+
+    func switchTo(_ id: UUID) {
+        guard id != currentID else { return }
+        saveCurrentMessages()
+        currentID = id
+        messages = conversations.first { $0.id == id }?.messages ?? []
+    }
+
+    func deleteConversation(_ id: UUID) {
+        conversations.removeAll { $0.id == id }
+        if conversations.isEmpty {
+            var c = Conversation()
+            c.title = "新对话"
+            conversations = [c]
+            currentID = c.id
+            messages = []
+        } else if currentID == id {
+            currentID = conversations[0].id
+            messages = conversations[0].messages
+        }
+        saveConversations()
+    }
+
+    func renameConversation(_ id: UUID, to name: String) {
+        if let i = conversations.firstIndex(where: { $0.id == id }) {
+            conversations[i].title = name
+            saveConversations()
+        }
+    }
+
+    /// 把当前 messages 写回会话对象
+    func saveCurrentMessages() {
+        guard let i = conversations.firstIndex(where: { $0.id == currentID })
+        else { return }
+        conversations[i].messages = messages
+        conversations[i].updatedAt = Date()
+        if conversations[i].title == "新对话", !messages.isEmpty {
+            conversations[i].title = conversations[i].autoTitle
+        }
+    }
+
+    func saveConversations() {
+        guard let d = try? JSONEncoder().encode(conversations) else { return }
+        try? d.write(to: conversationsURL, options: .atomic)
+    }
+
+    // MARK: 旧接口（保留兼容）
 
     func loadMessages() {
         guard let d = try? Data(contentsOf: messagesURL),
@@ -112,7 +203,11 @@ final class AppState: ObservableObject {
         saveTask = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 600_000_000)
             guard !Task.isCancelled else { return }
-            await MainActor.run { self?.saveMessages() }
+            await MainActor.run {
+                self?.saveMessages()
+                self?.saveCurrentMessages()
+                self?.saveConversations()
+            }
         }
     }
 

@@ -196,3 +196,29 @@ enum ModelSuggestions {
         }
     }
 }
+
+// MARK: - 会话
+
+struct Conversation: Identifiable, Codable, Equatable {
+    var id = UUID()
+    var title: String = "新对话"
+    var messages: [ChatMessage] = []
+    var createdAt = Date()
+    var updatedAt = Date()
+
+    /// 首条用户消息作为标题
+    var autoTitle: String {
+        if let m = messages.first(where: { $0.role == .user }),
+           !m.text.isEmpty {
+            return String(m.text.prefix(18))
+        }
+        return "新对话"
+    }
+
+    var preview: String {
+        guard let last = messages.last(where: { !$0.text.isEmpty }) else {
+            return "空对话"
+        }
+        return String(last.text.prefix(40))
+    }
+}

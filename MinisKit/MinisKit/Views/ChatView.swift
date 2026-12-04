@@ -134,6 +134,7 @@ struct ChatView: View {
     @State private var photoItem: PhotosPickerItem?
     @State private var showWorkFiles = false
     @State private var showParams = false
+    @State private var showConversations = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -206,6 +207,14 @@ struct ChatView: View {
                 }
             }
             ToolbarItem(placement: .topBarLeading) {
+                Button {
+                    showConversations = true
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 15, weight: .medium))
+                }
+            }
+            ToolbarItem(placement: .topBarLeading) {
                 NavigationLink {
                     SettingsHubView()
                 } label: {
@@ -236,6 +245,9 @@ struct ChatView: View {
                 Spacer()
                 Button("完成") { focused = false }
             }
+        }
+        .sheet(isPresented: $showConversations) {
+            ConversationListView().environmentObject(st)
         }
         .sheet(isPresented: $showParams) {
             ModelParamsSheet().environmentObject(st)
@@ -537,7 +549,7 @@ struct ChatView: View {
             Button("管理配置…") { showModels = true }
         } label: {
             HStack(spacing: 2) {
-                Text(hasKey ? (st.current?.name ?? "Lumo") : "Lumo")
+                Text(conversationTitle)
                     .font(.system(size: 14, weight: .semibold))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 7, weight: .bold))
@@ -597,6 +609,12 @@ struct ChatView: View {
     }
 
     /// 模型短名，用于第二行
+    private var conversationTitle: String {
+        let c = st.conversations.first { $0.id == st.currentID }
+        let t = c?.title ?? "Lumo"
+        return t.count > 12 ? String(t.prefix(12)) + "…" : t
+    }
+
     private var shortModel: String {
         let m = st.current?.model ?? "模型"
         let tail = m.split(separator: "/").last.map(String.init) ?? m
