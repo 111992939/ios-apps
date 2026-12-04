@@ -174,6 +174,8 @@ final class PythonRunner: NSObject, ObservableObject {
         }
 
         const SOURCES = [
+          "https://fastly.jsdelivr.net/pyodide/v0.26.4/full/",
+          "https://gcore.jsdelivr.net/pyodide/v0.26.4/full/",
           "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/",
           "https://unpkg.com/pyodide@0.26.4/",
           "https://cdn.statically.io/gh/pyodide/pyodide/v0.26.4/full/"
@@ -194,7 +196,7 @@ final class PythonRunner: NSObject, ObservableObject {
               // 换下一个源
             }
           }
-          post({type:"error", text:"三个 CDN 都无法加载 Python 运行时，请检查网络"});
+          post({type:"error", text:"所有 CDN 都无法下载 Python 运行时。请开代理后重试。"});
         })();
 
         async function runCode(id, code){

@@ -361,12 +361,41 @@ final class Console: ObservableObject {
             }
             if depth > 8 { return "error: 脚本嵌套过深" }
             var out: [String] = []
+
             for rawLine in src.components(separatedBy: .newlines) {
-                let t = rawLine.trimmingCharacters(in: .whitespaces)
+                var t = rawLine.trimmingCharacters(in: .whitespaces)
+
                 if t.isEmpty || t.hasPrefix("#") { continue }
-                let r = await exec(t, depth + 1)
-                if !r.isEmpty { out.append(r) }
+
+                // 变量赋值 NAME=value
+                if let eq = t.firstIndex(of: "="),
+                   !t[..<eq].contains(" "),
+                   !t.hasPrefix("export ") {
+                    let k = String(t[..<eq])
+                    let v = String(t[t.index(after: eq)...])
+                        .trimmingCharacters(in: .whitespaces)
+                    vars[k] = v
+                    continue
+                }
+
+                // 行尾注释
+                if let hash = t.range(of: " #") {
+                    t = String(t[..<hash.lowerBound])
+                        .trimmingCharacters(in: .whitespaces)
+                }
+                if t.isEmpty { continue }
+
+                // && 串联
+                let parts = t.components(separatedBy: "&&")
+                    .map { $0.trimmingCharacters(in: .whitespaces) }
+                    .filter { !$0.isEmpty }
+
+                for part in parts {
+                    let r = await exec(part, depth + 1)
+                    if !r.isEmpty { out.append(r) }
+                }
             }
+
             return out.isEmpty ? "(脚本执行完成，无输出)" : out.joined(separator: "\n")
 
         case "export", "set":

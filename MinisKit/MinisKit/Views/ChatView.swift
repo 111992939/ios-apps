@@ -25,8 +25,14 @@ final class ChatEngine: ObservableObject {
        用户能在「浏览器」面板实时看到你的每一步，所以边做边说明你在干什么。
     7. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
        直接调用 spawn_subagent 派发，不要问用户要不要派；之后用 subagent_wait 收结果。
-    8. 回答简洁，中文优先。
-    9. 不要假装执行了未调用工具的操作。
+    8. 脚本环境说明（很重要）：
+       - Python 是 Pyodide（WebAssembly），首次运行要下载约 10MB，需要网络；
+         没网或 CDN 不通会超时。写代码时只依赖标准库，别用第三方包除非明确 micropip。
+       - sh 是内置解释器，只支持：普通命令、NAME=value 变量赋值、$变量、&& 串联、| 管道。
+         不支持 if/for/while/函数/数组。写 sh 脚本时保持线性简单。
+       - 复杂逻辑优先用 Python，不要用 sh。
+    9. 回答简洁，中文优先。
+    10. 不要假装执行了未调用工具的操作。
     """
 
     func send(_ st: AppState,
