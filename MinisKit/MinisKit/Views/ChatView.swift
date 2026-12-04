@@ -17,13 +17,16 @@ final class ChatEngine: ObservableObject {
     2. 需要资料用 web_read 读正文，用 http_request 调接口。
     3. 计算、批量文本处理、JSON 用 python_exec 或 js_eval。
     4. 要在设备上执行命令用 console_exec（支持 ls/cat/grep/sed/curl 等 34 条）。
-    5. 操作网页：browser_navigate 打开 → browser_text 读内容 →
+    5. 用户给了 .ipa 时：先用 fs_list 确认文件在 work/ 下，
+       再调用 install_app 发起安装（会弹确认卡让用户批准）。
+       真正的安装由用户的签名工具完成，你要告诉用户下一步点哪里。
+    6. 操作网页：browser_navigate 打开 → browser_text 读内容 →
        browser_click 点链接/按钮 → browser_type 填表单 → browser_scroll 翻页。
        用户能在「浏览器」面板实时看到你的每一步，所以边做边说明你在干什么。
-    6. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
+    7. 遇到可以并行完成的独立子任务（比如同时查三个网站、批量生成多个文件），
        直接调用 spawn_subagent 派发，不要问用户要不要派；之后用 subagent_wait 收结果。
-    7. 回答简洁，中文优先。
-    8. 不要假装执行了未调用工具的操作。
+    8. 回答简洁，中文优先。
+    9. 不要假装执行了未调用工具的操作。
     """
 
     func send(_ st: AppState,
@@ -114,6 +117,7 @@ struct ChatView: View {
     @State private var pendingFileName: String?
     @State private var showPhoto = false
     @State private var photoItem: PhotosPickerItem?
+    @State private var showWorkFiles = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -208,6 +212,11 @@ struct ChatView: View {
             ToolbarItemGroup(placement: .keyboard) {
                 Spacer()
                 Button("完成") { focused = false }
+            }
+        }
+        .sheet(isPresented: $showWorkFiles) {
+            WorkFilePicker { url in
+                handleWorkFile(url)
             }
         }
         .photosPicker(isPresented: $showPhoto,
@@ -324,7 +333,12 @@ struct ChatView: View {
                     Button {
                         pickFile()
                     } label: {
-                        Label("文件", systemImage: "doc.text")
+                        Label("从「文件」导入", systemImage: "folder")
+                    }
+                    Button {
+                        showWorkFiles = true
+                    } label: {
+                        Label("工作区文件", systemImage: "internaldrive")
                     }
                 } label: {
                     Image(systemName: "plus.circle.fill")
@@ -412,6 +426,47 @@ struct ChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.top, 8)
+    }
+
+    /// 工作区文件：IPA 进侧载库，图片进附件，其余当文本
+    private func handleWorkFile(_ url: URL) {
+        let ext = url.pathExtension.lowercased()
+
+        if ext == "ipa" {
+            Task { @MainActor in
+                do {
+                    let info = try IPAParser.parse(url: url)
+                    SideloadStore.shared.addToLibrary(info: info, url: url)
+                    st.append(.assistant("""
+                    已把「\(info.name) \(info.version)」加到侧载列表（\(info.bundleID)）。
+
+                    要装的话，我可以调用 install_app，或者你去「侧载」页点它。
+                    """))
+                } catch {
+                    st.append(.assistant("这个 IPA 解析失败：\(error.localizedDescription)"))
+                }
+            }
+            return
+        }
+
+        if ["png", "jpg", "jpeg", "webp", "heic"].contains(ext) {
+            if let raw = try? Data(contentsOf: url), let small = compressImage(raw) {
+                pendingImage = small
+            }
+            return
+        }
+
+        guard let raw = try? Data(contentsOf: url) else { return }
+        if raw.count > 300_000 {
+            st.append(.assistant("文件太大（\(raw.count / 1024) KB），请选 300 KB 以内的文本文件。"))
+            return
+        }
+        guard let text = String(data: raw, encoding: .utf8) else {
+            st.append(.assistant("这个文件不是纯文本。"))
+            return
+        }
+        pendingFileText = String(text.prefix(60_000))
+        pendingFileName = url.lastPathComponent
     }
 
     private func pickFile() {
