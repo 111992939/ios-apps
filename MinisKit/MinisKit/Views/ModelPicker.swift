@@ -73,7 +73,7 @@ struct ModelPickerSheet: View {
     @ViewBuilder
     private func providerSection(_ p: Provider) -> some View {
         Section {
-            let list = p.models.isEmpty ? [p.model] : p.models
+            let list = modelList(p)
             ForEach(list, id: \.self) { m in
                 modelRow(p, m)
             }
@@ -89,7 +89,7 @@ struct ModelPickerSheet: View {
                             Image(systemName: "arrow.down.circle").font(.footnote)
                         }
                         Text(p.models.isEmpty
-                             ? "拉取云端模型列表"
+                             ? "从云端拉取完整列表"
                              : "重新拉取")
                             .font(.footnote)
                     }
@@ -124,6 +124,16 @@ struct ModelPickerSheet: View {
                 }
             }
         }
+    }
+
+    /// 优先用已保存的云端列表；没有就给出推荐 + 当前模型
+    private func modelList(_ p: Provider) -> [String] {
+        if !p.models.isEmpty { return p.models }
+        var list = ModelSuggestions.forKind(p.kind, baseURL: p.baseURL)
+        if !list.contains(p.model) {
+            list.insert(p.model, at: 0)
+        }
+        return list
     }
 
     private func modelRow(_ p: Provider, _ m: String) -> some View {

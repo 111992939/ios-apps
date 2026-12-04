@@ -129,3 +129,44 @@ enum SideloadError: LocalizedError {
         }
     }
 }
+
+// MARK: - 容错编解码
+
+extension SignedApp {
+    enum CodingKeys: String, CodingKey {
+        case id, name, bundleID, version, ipaPath, iconFile
+        case signedAt, expiresAt, autoRenew, installed, lastError, lastAttempt
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "未知"
+        bundleID = try c.decodeIfPresent(String.self, forKey: .bundleID) ?? ""
+        version = try c.decodeIfPresent(String.self, forKey: .version) ?? "0"
+        ipaPath = try c.decodeIfPresent(String.self, forKey: .ipaPath) ?? ""
+        iconFile = try c.decodeIfPresent(String.self, forKey: .iconFile)
+        signedAt = try c.decodeIfPresent(Date.self, forKey: .signedAt) ?? Date()
+        expiresAt = try c.decodeIfPresent(Date.self, forKey: .expiresAt) ?? Date()
+        autoRenew = try c.decodeIfPresent(Bool.self, forKey: .autoRenew) ?? true
+        installed = try c.decodeIfPresent(Bool.self, forKey: .installed) ?? true
+        lastError = try c.decodeIfPresent(String.self, forKey: .lastError)
+        lastAttempt = try c.decodeIfPresent(Date.self, forKey: .lastAttempt)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(name, forKey: .name)
+        try c.encode(bundleID, forKey: .bundleID)
+        try c.encode(version, forKey: .version)
+        try c.encode(ipaPath, forKey: .ipaPath)
+        try c.encodeIfPresent(iconFile, forKey: .iconFile)
+        try c.encode(signedAt, forKey: .signedAt)
+        try c.encode(expiresAt, forKey: .expiresAt)
+        try c.encode(autoRenew, forKey: .autoRenew)
+        try c.encode(installed, forKey: .installed)
+        try c.encodeIfPresent(lastError, forKey: .lastError)
+        try c.encodeIfPresent(lastAttempt, forKey: .lastAttempt)
+    }
+}

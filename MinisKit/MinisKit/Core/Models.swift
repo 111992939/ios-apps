@@ -117,3 +117,82 @@ struct BalanceResult {
     var available: Bool
     var infos: [BalanceInfo]
 }
+
+// MARK: - 容错编解码（新增字段不会让旧数据解码失败）
+
+extension Provider {
+    enum CodingKeys: String, CodingKey {
+        case id, kind, name, baseURL, model, keyRef
+        case temperature, topP, maxTokens, reasoningEffort, thinkingBudget
+        case systemOverride, extraHeaders, extraBody, models
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try c.decodeIfPresent(ProviderKind.self, forKey: .kind) ?? .openAI
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "OpenAI"
+        baseURL = try c.decodeIfPresent(String.self, forKey: .baseURL)
+            ?? "https://api.openai.com"
+        model = try c.decodeIfPresent(String.self, forKey: .model) ?? "gpt-4o-mini"
+        keyRef = try c.decodeIfPresent(String.self, forKey: .keyRef)
+            ?? UUID().uuidString
+        temperature = try c.decodeIfPresent(Double.self, forKey: .temperature)
+        topP = try c.decodeIfPresent(Double.self, forKey: .topP)
+        maxTokens = try c.decodeIfPresent(Int.self, forKey: .maxTokens)
+        reasoningEffort = try c.decodeIfPresent(String.self, forKey: .reasoningEffort)
+        thinkingBudget = try c.decodeIfPresent(Int.self, forKey: .thinkingBudget)
+        systemOverride = try c.decodeIfPresent(String.self, forKey: .systemOverride)
+        extraHeaders = try c.decodeIfPresent(String.self, forKey: .extraHeaders)
+        extraBody = try c.decodeIfPresent(String.self, forKey: .extraBody)
+        models = try c.decodeIfPresent([String].self, forKey: .models) ?? []
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(id, forKey: .id)
+        try c.encode(kind, forKey: .kind)
+        try c.encode(name, forKey: .name)
+        try c.encode(baseURL, forKey: .baseURL)
+        try c.encode(model, forKey: .model)
+        try c.encode(keyRef, forKey: .keyRef)
+        try c.encodeIfPresent(temperature, forKey: .temperature)
+        try c.encodeIfPresent(topP, forKey: .topP)
+        try c.encodeIfPresent(maxTokens, forKey: .maxTokens)
+        try c.encodeIfPresent(reasoningEffort, forKey: .reasoningEffort)
+        try c.encodeIfPresent(thinkingBudget, forKey: .thinkingBudget)
+        try c.encodeIfPresent(systemOverride, forKey: .systemOverride)
+        try c.encodeIfPresent(extraHeaders, forKey: .extraHeaders)
+        try c.encodeIfPresent(extraBody, forKey: .extraBody)
+        try c.encode(models, forKey: .models)
+    }
+}
+
+// MARK: - 常见模型建议
+
+enum ModelSuggestions {
+    static func forKind(_ k: ProviderKind, baseURL: String) -> [String] {
+        let host = baseURL.lowercased()
+        if host.contains("deepseek") {
+            return ["deepseek-chat", "deepseek-reasoner"]
+        }
+        if host.contains("moonshot") {
+            return ["moonshot-v1-8k", "moonshot-v1-32k", "kimi-k2"]
+        }
+        if host.contains("siliconflow") {
+            return ["Qwen/Qwen2.5-72B-Instruct", "deepseek-ai/DeepSeek-V3"]
+        }
+        if host.contains("dashscope") {
+            return ["qwen-plus", "qwen-max", "qwen-turbo"]
+        }
+        switch k {
+        case .openAI:
+            return ["gpt-4o-mini", "gpt-4o", "gpt-4.1", "o3-mini"]
+        case .anthropic:
+            return ["claude-sonnet-4-20250514", "claude-opus-4-20250514",
+                    "claude-3-5-haiku-20241022"]
+        case .gemini:
+            return ["gemini-2.0-flash", "gemini-2.5-pro", "gemini-1.5-flash"]
+        }
+    }
+}
