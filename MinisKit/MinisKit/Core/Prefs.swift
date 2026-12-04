@@ -28,6 +28,16 @@ final class Prefs: ObservableObject {
     @Published var dismissAfterSend: Bool {
         didSet { d.set(dismissAfterSend, forKey: "pref.dismissAfterSend") }
     }
+    /// 后台保活（静音音频）
+    @Published var keepAlive: Bool {
+        didSet {
+            d.set(keepAlive, forKey: "pref.keepAlive")
+            Task { @MainActor in
+                if keepAlive { KeepAlive.shared.start() }
+                else { KeepAlive.shared.stop() }
+            }
+        }
+    }
     /// 控制台字号
     @Published var consoleFontSize: Double {
         didSet { d.set(consoleFontSize, forKey: "pref.consoleFont") }
@@ -41,6 +51,7 @@ final class Prefs: ObservableObject {
         autoOpenWeb = d.object(forKey: "pref.autoWeb") as? Bool ?? true
         dismissAfterSend = d.object(forKey: "pref.dismissAfterSend") as? Bool ?? true
         consoleFontSize = d.object(forKey: "pref.consoleFont") as? Double ?? 12
+        keepAlive = d.object(forKey: "pref.keepAlive") as? Bool ?? false
     }
 
     var colorScheme: ColorScheme? {
@@ -59,6 +70,7 @@ final class Prefs: ObservableObject {
         autoOpenWeb = true
         dismissAfterSend = true
         consoleFontSize = 12
+        keepAlive = false
     }
 }
 
@@ -122,10 +134,15 @@ struct PreferencesView: View {
                         value: $prefs.maxRounds, in: 1...20)
                 Toggle("模型打开网页时自动弹窗", isOn: $prefs.autoOpenWeb)
                 Toggle("发送后自动收起键盘", isOn: $prefs.dismissAfterSend)
+                Toggle("后台保活（播放静音音频）", isOn: $prefs.keepAlive)
             } header: {
                 Text("对话行为")
             } footer: {
-                Text("工具轮数越多，模型能连续执行的步骤越多，但耗时和 token 也越多。")
+                Text("""
+                工具轮数越多，模型能连续执行的步骤越多，但耗时和 token 也越多。
+
+                后台保活通过播放静音音频让 App 在后台不被挂起，代价是每小时约 2–5% 电量。AI 跑长任务时再开。
+                """)
             }
 
             Section {

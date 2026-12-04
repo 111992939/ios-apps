@@ -9,6 +9,12 @@ struct MinisKitApp: App {
 
     init() {
         RenewalScheduler.register()
+        let on = UserDefaults.standard.object(forKey: "pref.keepAlive") as? Bool ?? false
+        if on {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+                KeepAlive.shared.start()
+            }
+        }
     }
 
     var body: some Scene {
@@ -23,6 +29,7 @@ struct MinisKitApp: App {
                     } else if p == .background {
                         RenewalScheduler.scheduleNext()
                         AppState.shared.saveMessages()
+                        KeepAlive.shared.extendOnBackground()
                     }
                 }
                 .onOpenURL { handleIncoming($0) }
