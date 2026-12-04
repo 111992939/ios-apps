@@ -89,10 +89,7 @@ struct LibraryView: View {
                 }
                 do {
                     let (info, dst) = try store.importIPA(from: src)
-                    pendingInfo = info
-                    pendingURL = dst
-                    newBundleID = info.bundleID + ".sl"
-                    showConfirm = true
+                    store.addToLibrary(info: info, url: dst)
                 } catch {
                     store.log(.error, error.localizedDescription)
                 }
@@ -124,11 +121,13 @@ struct AppRow: View {
                 Text("\(app.version) · \(app.bundleID)")
                     .font(.caption2).foregroundStyle(.secondary)
                     .lineLimit(1)
-                progressBar
-                    .padding(.top, 1)
+                if app.installed {
+                    progressBar
+                        .padding(.top, 1)
+                }
 
                 HStack(spacing: 6) {
-                    Text(RemainingBadge.text(app))
+                    Text(app.installed ? RemainingBadge.text(app) : "待安装")
                         .font(.caption2.weight(.medium))
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(RemainingBadge.color(app).opacity(0.15),
@@ -147,16 +146,36 @@ struct AppRow: View {
 
             Spacer()
 
-            Button {
-                Task { await store.renew(app) }
-            } label: {
-                Image(systemName: "arrow.clockwise")
+            if app.installed {
+                Button {
+                    Task { await store.renew(app) }
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                }
+                .buttonStyle(.borderless)
+                .disabled(store.busy)
+            } else {
+                Button {
+                    Task { await install(app) }
+                } label: {
+                    Text("安装")
+                        .font(.system(size: 12, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(Color.accentColor, in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
+                .disabled(store.busy)
             }
-            .buttonStyle(.borderless)
-            .disabled(store.busy)
         }
         .padding(.vertical, 2)
         .contextMenu {
+            if !app.installed {
+                Button {
+                    Task { await install(app) }
+                } label: { Label("安装这个 App", systemImage: "square.and.arrow.down") }
+            }
             Button {
                 Task { await store.renew(app) }
             } label: { Label("立即续签", systemImage: "arrow.clockwise") }
@@ -178,6 +197,30 @@ struct AppRow: View {
                 } label: { Label("复制错误信息", systemImage: "doc.on.doc") }
             }
         }
+    }
+
+    /// 安装：先征求同意，再交给签名工具
+    private func install(_ app: SignedApp) async {
+        let url = store.root.appendingPathComponent(app.ipaPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            store.log(.error, "IPA 文件丢失，请重新导入")
+            return
+        }
+        let answer = await AskBus.shared.ask(AskBus.Question(
+            prompt: """
+            要安装「\(app.name)」吗？
+
+            iOS 不允许 App 自己安装 App。点「允许」后会弹出分享面板，选「万能签」完成签名安装。
+            """,
+            options: ["允许", "取消"],
+            multiSelect: false,
+            allowOther: false))
+
+        guard answer == "允许" else {
+            store.log(.info, "已取消安装 \(app.name)")
+            return
+        }
+        ShareBus.shared.share(url)
     }
 
     private var progressBar: some View {

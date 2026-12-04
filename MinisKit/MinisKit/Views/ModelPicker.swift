@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// 对话页随时切换 / 编辑 / 删除模型；支持一个配置下切换多个模型
+/// 模型选择：直接列出所有云端模型，点一下即切换。
+/// 配置（密钥/服务商）的编辑、删除、拉取放在分组头部的菜单里。
 @MainActor
 struct ModelPickerSheet: View {
     @EnvironmentObject var st: AppState
@@ -8,19 +9,14 @@ struct ModelPickerSheet: View {
 
     @State private var editing: Provider?
     @State private var confirmDelete: Provider?
-    @State private var pickModelFor: Provider?
+    @State private var busyProvider: UUID?
+    @State private var error: String?
 
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    ForEach(st.providers) { p in
-                        row(p)
-                    }
-                } header: {
-                    Text("已配置 \(st.providers.count) 个")
-                } footer: {
-                    Text("左滑可编辑或删除；点多模型配置可切换具体模型。")
+                ForEach(st.providers) { p in
+                    providerSection(p)
                 }
 
                 Section {
@@ -40,8 +36,14 @@ struct ModelPickerSheet: View {
                         Label("添加配置", systemImage: "plus.circle")
                     }
                 }
+
+                if let e = error {
+                    Section {
+                        Text(e).font(.caption).foregroundStyle(.red)
+                    }
+                }
             }
-            .navigationTitle("模型")
+            .navigationTitle("选择模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -50,12 +52,6 @@ struct ModelPickerSheet: View {
             }
             .sheet(item: $editing) { p in
                 ProviderEditor(provider: p).environmentObject(st)
-            }
-            .sheet(item: $pickModelFor) { p in
-                ModelListSheet(provider: p) { model in
-                    apply(p, model)
-                }
-                .environmentObject(st)
             }
             .alert("删除这个配置？",
                    isPresented: Binding(
@@ -67,146 +63,123 @@ struct ModelPickerSheet: View {
                 }
                 Button("取消", role: .cancel) { confirmDelete = nil }
             } message: {
-                Text("会同时删除保存的 API Key，无法恢复。")
+                Text("会同时删除保存的 API Key。")
             }
         }
     }
 
-    // MARK: 行
+    // MARK: 分组
 
-    private func row(_ p: Provider) -> some View {
-        Button {
-            if p.models.count > 1 {
-                pickModelFor = p
-            } else {
-                apply(p, p.model)
+    @ViewBuilder
+    private func providerSection(_ p: Provider) -> some View {
+        Section {
+            let list = p.models.isEmpty ? [p.model] : p.models
+            ForEach(list, id: \.self) { m in
+                modelRow(p, m)
             }
-        } label: {
-            HStack(spacing: 11) {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(LinearGradient(
-                            colors: [tint(p.kind).opacity(0.9),
-                                     tint(p.kind).opacity(0.6)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing))
-                        .frame(width: 36, height: 36)
-                    Image(systemName: icon(p.kind))
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(.white)
-                }
 
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(p.name)
-                        .font(.subheadline.weight(.medium))
-                        .foregroundStyle(.primary)
-                    HStack(spacing: 4) {
-                        Text(p.model)
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        if p.models.count > 1 {
-                            Text("· \(p.models.count)")
-                                .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
+            if p.models.isEmpty {
+                Button {
+                    Task { await refresh(p) }
+                } label: {
+                    HStack(spacing: 6) {
+                        if busyProvider == p.id {
+                            ProgressView().scaleEffect(0.7)
+                        } else {
+                            Image(systemName: "arrow.down.circle").font(.footnote)
                         }
+                        Text(p.models.isEmpty
+                             ? "拉取云端模型列表"
+                             : "重新拉取")
+                            .font(.footnote)
                     }
                 }
+                .disabled(busyProvider != nil)
+            }
+        } header: {
+            HStack(spacing: 6) {
+                Text(p.name)
+                if p.id == st.current?.id {
+                    Text("当前")
+                        .font(.system(size: 9, weight: .semibold))
+                        .padding(.horizontal, 5).padding(.vertical, 1)
+                        .background(Color.accentColor.opacity(0.15), in: Capsule())
+                        .foregroundStyle(Color.accentColor)
+                }
+                Spacer()
+                Menu {
+                    Button {
+                        editing = p
+                    } label: { Label("编辑配置 / API Key", systemImage: "pencil") }
+                    Button {
+                        Task { await refresh(p) }
+                    } label: { Label("拉取模型列表", systemImage: "arrow.down.circle") }
+                    Divider()
+                    Button(role: .destructive) {
+                        confirmDelete = p
+                    } label: { Label("删除配置", systemImage: "trash") }
+                } label: {
+                    Image(systemName: "ellipsis.circle")
+                        .font(.system(size: 14))
+                }
+            }
+        }
+    }
+
+    private func modelRow(_ p: Provider, _ m: String) -> some View {
+        let selected = (p.id == st.current?.id && p.model == m)
+        return Button {
+            st.currentProviderID = p.id
+            var np = p
+            np.model = m
+            st.update(np)
+            st.save()
+            dismiss()
+        } label: {
+            HStack(spacing: 9) {
+                Image(systemName: "cpu")
+                    .font(.system(size: 11))
+                    .foregroundStyle(selected ? Color.accentColor : .secondary)
+                    .frame(width: 16)
+
+                Text(m)
+                    .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
 
                 Spacer()
 
-                if p.id == st.current?.id {
+                if selected {
                     Image(systemName: "checkmark.circle.fill")
                         .foregroundStyle(.tint)
-                } else if p.models.count > 1 {
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
                 }
             }
-            .padding(.vertical, 2)
+            .contentShape(Rectangle())
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            Button(role: .destructive) {
-                confirmDelete = p
-            } label: {
-                Label("删除", systemImage: "trash")
+        .buttonStyle(.plain)
+    }
+
+    // MARK: 拉取
+
+    private func refresh(_ p: Provider) async {
+        let key = st.apiKey(for: p)
+        guard !key.isEmpty else {
+            error = "「\(p.name)」还没填 API Key，点右侧 ⋯ → 编辑配置"
+            return
+        }
+        busyProvider = p.id
+        error = nil
+        do {
+            let list = try await LLMService.shared.fetchModels(provider: p, key: key)
+            var np = p
+            np.models = list
+            if !list.contains(np.model), let first = list.first {
+                np.model = first
             }
-            Button {
-                editing = p
-            } label: {
-                Label("编辑", systemImage: "pencil")
-            }
-            .tint(.blue)
+            st.update(np)
+        } catch {
+            self.error = "\(p.name)：\(error.localizedDescription)"
         }
-    }
-
-    private func apply(_ p: Provider, _ model: String) {
-        var np = p
-        np.model = model
-        st.update(np)
-        st.currentProviderID = p.id
-        st.save()
-        dismiss()
-    }
-
-    private func tint(_ k: ProviderKind) -> Color {
-        switch k {
-        case .openAI:    return .blue
-        case .anthropic: return .orange
-        case .gemini:    return .green
-        }
-    }
-
-    private func icon(_ k: ProviderKind) -> String {
-        switch k {
-        case .openAI:    return "cpu"
-        case .anthropic: return "a.circle.fill"
-        case .gemini:    return "g.circle.fill"
-        }
-    }
-}
-
-/// 一个配置下的模型列表
-@MainActor
-struct ModelListSheet: View {
-    @EnvironmentObject var st: AppState
-    let provider: Provider
-    let onPick: (String) -> Void
-    @Environment(\.dismiss) private var dismiss
-    @State private var filter = ""
-
-    var filtered: [String] {
-        filter.isEmpty ? provider.models
-            : provider.models.filter { $0.localizedCaseInsensitiveContains(filter) }
-    }
-
-    var body: some View {
-        NavigationStack {
-            List(filtered, id: \.self) { m in
-                Button {
-                    onPick(m)
-                    dismiss()
-                } label: {
-                    HStack {
-                        Text(m)
-                            .font(.system(size: 13, design: .monospaced))
-                            .foregroundStyle(.primary)
-                        Spacer()
-                        if m == provider.model {
-                            Image(systemName: "checkmark").foregroundStyle(.tint)
-                        }
-                    }
-                }
-            }
-            .searchable(text: $filter, prompt: "搜索模型")
-            .navigationTitle("\(provider.name) · \(provider.models.count) 个")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-        }
+        busyProvider = nil
     }
 }

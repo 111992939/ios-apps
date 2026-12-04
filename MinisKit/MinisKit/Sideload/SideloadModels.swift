@@ -13,6 +13,8 @@ struct SignedApp: Identifiable, Codable, Equatable {
     var signedAt: Date
     var expiresAt: Date
     var autoRenew: Bool = true
+    /// 是否已经真正装上（导入时是 false，等用户执行安装）
+    var installed: Bool = false
     var lastError: String?
     var lastAttempt: Date?
 

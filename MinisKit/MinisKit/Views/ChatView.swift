@@ -332,35 +332,6 @@ struct ChatView: View {
                         .foregroundStyle(Color.accentColor)
                         .padding(.bottom, 6)
                 }
-            Button {
-                showModels = true
-            } label: {
-                HStack(spacing: 5) {
-                    ZStack {
-                        Circle()
-                            .fill(LinearGradient(
-                                colors: [Color.accentColor,
-                                         Color.accentColor.opacity(0.62)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing))
-                            .frame(width: 17, height: 17)
-                        Image(systemName: "sparkle")
-                            .font(.system(size: 8, weight: .bold))
-                            .foregroundStyle(.white)
-                    }
-                    Text(shortModel)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                }
-                .padding(.leading, 4)
-                .padding(.trailing, 10)
-                .padding(.vertical, 5)
-                .background(.ultraThinMaterial, in: Capsule())
-                .overlay {
-                    Capsule().stroke(Color.primary.opacity(0.07), lineWidth: 0.5)
-                }
-            }
 
             TextField("问点什么…", text: $engine.draft, axis: .vertical)
                 .lineLimit(1...5)

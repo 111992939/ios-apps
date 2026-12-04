@@ -79,6 +79,28 @@ final class SideloadStore: ObservableObject {
         return (info, dst)
     }
 
+    // MARK: 导入到库（不安装）
+
+    func addToLibrary(info: IPAInfo, url: URL) {
+        if apps.contains(where: { $0.bundleID == info.bundleID }) {
+            log(.info, "\(info.name) 已在列表中，点条目可直接安装")
+            return
+        }
+        let icon = saveIcon(info.iconData, bundleID: info.bundleID)
+        apps.append(SignedApp(
+            name: info.name,
+            bundleID: info.bundleID,
+            version: info.version,
+            ipaPath: relative(url),
+            iconFile: icon,
+            signedAt: Date(),
+            expiresAt: Date(),
+            autoRenew: false,
+            installed: false))
+        save()
+        log(.success, "已导入 \(info.name) \(info.version)，点它即可安装")
+    }
+
     // MARK: 签名 + 安装
 
     func signAndInstall(ipaURL: URL, info: IPAInfo,
