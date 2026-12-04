@@ -177,7 +177,7 @@ final class PluginStore: ObservableObject {
                   "description": "查询设备当前的公网 IP 和大致位置",
                   "params": {},
                   "required": [],
-                  "script": "var a = httpGet('https://api.ipify.org?format=json');\\nvar ip = '';\\ntry { ip = JSON.parse(a).ip; } catch(e) { ip = a.trim(); }\\nvar b = httpGet('https://ipapi.co/' + ip + '/json/');\\nvar info = {};\\ntry { info = JSON.parse(b); } catch(e) {}\\nreturn 'IP: ' + ip + '\\\\n地区: ' + (info.city||'?') + ' ' + (info.country_name||'?') + '\\\\n运营商: ' + (info.org||'?');"
+                  "script": "var a = httpGet('https://api.ipify.org?format=json');\\nvar ip = '';\\ntry { ip = JSON.parse(a).ip; } catch(e) { ip = a.trim(); }\\nvar b = httpGet('https://ipapi.co/' + ip + '/json/');\\nvar info = {};\\ntry { info = JSON.parse(b); } catch(e) {}\\nreturn 'IP: ' + ip + '\\n地区: ' + (info.city||'?') + ' ' + (info.country_name||'?') + '\\n运营商: ' + (info.org||'?');"
                 }
               ]
             }
