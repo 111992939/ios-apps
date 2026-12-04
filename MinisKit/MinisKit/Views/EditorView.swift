@@ -22,6 +22,9 @@ struct EditorView: View {
     @State private var showBrowser = false
     @State private var showAPI = false
     @AppStorage("pref.codeFont") private var codeFont: Double = 12.5
+    @State private var runOutput: String?
+    @State private var runTitle = ""
+    @State private var running = false
 
     var body: some View {
         Group {
@@ -93,6 +96,29 @@ struct EditorView: View {
                 }
             }
             .onAppear(perform: reload)
+            .sheet(isPresented: Binding(
+                get: { runOutput != nil },
+                set: { if !$0 { runOutput = nil } })) {
+                NavigationStack {
+                    ScrollView {
+                        Text(runOutput ?? "")
+                            .font(.system(size: 11.5, design: .monospaced))
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding()
+                    }
+                    .navigationTitle(runTitle)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .topBarTrailing) {
+                            Button("完成") { runOutput = nil }
+                        }
+                    }
+                    .overlay {
+                        if running { ProgressView().scaleEffect(1.2) }
+                    }
+                }
+            }
             .sheet(isPresented: $showPreview) {
                 PreviewSheet(source: previewSrc, title: previewTitle)
             }
@@ -145,6 +171,32 @@ struct EditorView: View {
                 }
             }
             .buttonStyle(.plain)
+            .contextMenu {
+                Button {
+                    previewFile(n.url)
+                } label: {
+                    Label("预览", systemImage: "eye")
+                }
+                if canRun(n.url) {
+                    Button {
+                        runFile(n.url)
+                    } label: {
+                        Label("运行", systemImage: "play.fill")
+                    }
+                }
+                Button {
+                    ShareBus.shared.share(n.url)
+                } label: {
+                    Label("分享", systemImage: "square.and.arrow.up")
+                }
+                Divider()
+                Button(role: .destructive) {
+                    try? FileManager.default.removeItem(at: n.url)
+                    reload()
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
         )
     }
 
@@ -156,6 +208,56 @@ struct EditorView: View {
         case "json", "md", "txt": return "doc.text"
         default: return "doc"
         }
+    }
+
+    // MARK: 运行
+
+    private func canRun(_ u: URL) -> Bool {
+        ["py", "sh", "js"].contains(u.pathExtension.lowercased())
+    }
+
+    private func previewFile(_ u: URL) {
+        currentPath = rel(u)
+        text = (try? String(contentsOf: u, encoding: .utf8)) ?? ""
+        previewSrc = PreviewKit.source(for: currentPath ?? "", text: text)
+        previewTitle = u.lastPathComponent
+        showPreview = true
+    }
+
+    private func runFile(_ u: URL) {
+        guard let code = try? String(contentsOf: u, encoding: .utf8) else {
+            runOutput = "无法读取文件"
+            return
+        }
+        let ext = u.pathExtension.lowercased()
+        runTitle = u.lastPathComponent
+        runOutput = "运行中…"
+        running = true
+
+        Task { @MainActor in
+            var out = ""
+            switch ext {
+            case "py":
+                out = await PythonRunner.shared.run(code)
+            case "js":
+                out = await ToolRunner.shared.run(
+                    name: "js_eval",
+                    arguments: "{\"code\":\(Self.jsonStr(code))}")
+            case "sh":
+                out = await Console.shared.exec("sh \(rel(u))")
+            default:
+                out = "不支持的类型"
+            }
+            if out.isEmpty { out = "(无输出)" }
+            runOutput = out
+            running = false
+        }
+    }
+
+    static func jsonStr(_ s: String) -> String {
+        let d = (try? JSONSerialization.data(withJSONObject: [s])) ?? Data()
+        let a = String(data: d, encoding: .utf8) ?? "[\"\"]"
+        return String(a.dropFirst().dropLast())
     }
 
     // MARK: 文件操作
