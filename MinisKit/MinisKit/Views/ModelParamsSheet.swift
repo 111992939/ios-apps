@@ -1,0 +1,117 @@
+import SwiftUI
+
+/// 当前模型的推理/生成参数，从顶部小模型下拉进入
+@MainActor
+struct ModelParamsSheet: View {
+    @EnvironmentObject var st: AppState
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var effort = "default"
+    @State private var temp = ""
+    @State private var topP = ""
+    @State private var maxTok = ""
+    @State private var budget = ""
+
+    private var provider: Provider? { st.current }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let p = provider {
+                    Section {
+                        row("服务商", p.name)
+                        row("模型", p.model)
+                    } header: {
+                        Text("当前")
+                    }
+
+                    Section {
+                        Picker("思考强度", selection: $effort) {
+                            Text("不设置").tag("default")
+                            Text("低").tag("low")
+                            Text("中").tag("medium")
+                            Text("高").tag("high")
+                            Text("关闭").tag("none")
+                        }
+                        numField("思考预算", $budget, "≥1024")
+                    } header: {
+                        Text("推理")
+                    } footer: {
+                        Text("思考强度用于 OpenAI 系（reasoning_effort）；思考预算用于 Claude / Gemini（thinkingBudget）。")
+                    }
+
+                    Section("生成") {
+                        numField("温度", $temp, "0–2")
+                        numField("Top P", $topP, "0–1")
+                        numField("最大输出", $maxTok, "tokens")
+                    }
+
+                    Section {
+                        Text("参数按服务商保存，切换同一服务商下的模型时共用。")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    Text("还没有配置模型").foregroundStyle(.secondary)
+                }
+            }
+            .navigationTitle("模型参数")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("取消") { dismiss() }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("保存") { save() }.fontWeight(.semibold)
+                }
+            }
+            .onAppear(perform: load)
+        }
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack {
+            Text(k)
+            Spacer()
+            Text(v)
+                .font(.system(size: 12, design: .monospaced))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+        }
+    }
+
+    private func numField(_ label: String,
+                          _ text: Binding<String>,
+                          _ hint: String) -> some View {
+        HStack {
+            Text(label)
+            Spacer()
+            TextField(hint, text: text)
+                .multilineTextAlignment(.trailing)
+                .keyboardType(.decimalPad)
+                .font(.system(size: 13, design: .monospaced))
+                .frame(maxWidth: 120)
+        }
+    }
+
+    private func load() {
+        guard let p = provider else { return }
+        effort = p.reasoningEffort ?? "default"
+        temp = p.temperature.map { String(format: "%g", $0) } ?? ""
+        topP = p.topP.map { String(format: "%g", $0) } ?? ""
+        maxTok = p.maxTokens.map(String.init) ?? ""
+        budget = p.thinkingBudget.map(String.init) ?? ""
+    }
+
+    private func save() {
+        guard var p = provider else { dismiss(); return }
+        p.reasoningEffort = (effort == "default") ? nil : effort
+        p.temperature = Double(temp)
+        p.topP = Double(topP)
+        p.maxTokens = Int(maxTok)
+        p.thinkingBudget = Int(budget)
+        st.update(p)
+        st.save()
+        dismiss()
+    }
+}

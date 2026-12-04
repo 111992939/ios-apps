@@ -118,6 +118,7 @@ struct ChatView: View {
     @State private var showPhoto = false
     @State private var photoItem: PhotosPickerItem?
     @State private var showWorkFiles = false
+    @State private var showParams = false
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -206,6 +207,9 @@ struct ChatView: View {
                 Spacer()
                 Button("完成") { focused = false }
             }
+        }
+        .sheet(isPresented: $showParams) {
+            ModelParamsSheet().environmentObject(st)
         }
         .sheet(isPresented: $showWorkFiles) {
             WorkFilePicker { url in
@@ -529,7 +533,9 @@ struct ChatView: View {
                 }
             }
             Divider()
+            Button("模型参数…") { showParams = true }
             Button("从云端拉取…") { showModels = true }
+            Button("管理配置…") { showModels = true }
         } label: {
             HStack(spacing: 2) {
                 Text(shortModel)
