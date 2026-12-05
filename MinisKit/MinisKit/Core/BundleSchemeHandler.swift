@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 
 /// 自定义 URL scheme：lumo-bundle://
 /// 用来绕过 file:// 无法 fetch 的限制（Pyodide / washm 都需要 fetch wasm）
+@MainActor
 final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
 
     /// 根目录（bundle 内某个子目录）
