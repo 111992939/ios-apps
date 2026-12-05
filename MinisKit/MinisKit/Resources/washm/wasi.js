@@ -19,8 +19,14 @@
   let exited = false;
   let exitCode = 0;
 
-  function mem() { return new Uint8Array(instance.exports.memory.buffer); }
-  function dv() { return new DataView(instance.exports.memory.buffer); }
+  // instance 由 washm.js 挂在 globalThis.__washm_bootstrap.instance
+  function inst() {
+    const b = globalThis.__washm_bootstrap;
+    if (!b || !b.instance) throw new Error('wasm 未初始化');
+    return b.instance;
+  }
+  function mem() { return new Uint8Array(inst().exports.memory.buffer); }
+  function dv() { return new DataView(inst().exports.memory.buffer); }
   function rU32(p) { return dv().getUint32(p, true); }
   function wU32(p, v) { dv().setUint32(p, v, true); }
   function wU64(p, v) { dv().setBigUint64(p, BigInt(v), true); }
@@ -382,27 +388,29 @@
   window.LumoShell = {
     ready: false,
 
-    /// 执行一条命令，返回输出
+    /// 执行一条命令，返回输出（同步跑完整个 _start）
     run(cmd) {
-      return new Promise((resolve) => {
-        outBuf = '';
-        errBuf = '';
-        exited = false;
-        stdinBuf = enc(cmd + '\nexit\n');
-        stdinPos = 0;
+      outBuf = '';
+      errBuf = '';
+      exited = false;
+      stdinBuf = enc(cmd + '\nexit\n');
+      stdinPos = 0;
 
-        let waited = 0;
-        const timer = setInterval(() => {
-          waited += 100;
-          // shell 读完 stdin 后 exited 会被置位，或者输出稳定
-          if (exited || waited > 8000) {
-            clearInterval(timer);
-            const out = (outBuf + errBuf).replace(/\u001b\[[0-9;]*m/g, '');
-            outBuf = ''; errBuf = '';
-            resolve(out.trim());
-          }
-        }, 100);
-      });
+      try {
+        if (typeof window.__washm_start !== 'function') {
+          return 'error: shell 未初始化（__washm_start 缺失）';
+        }
+        window.__washm_start();
+      } catch (e) {
+        if (!exited) {
+          errBuf += 'error: ' + (e && e.message ? e.message : String(e));
+        }
+      }
+
+      const out = (outBuf + errBuf).replace(/\u001b\[[0-9;]*m/g, '');
+      outBuf = '';
+      errBuf = '';
+      return out.trim();
     },
 
     /// 写入文件（供 Swift 同步工作区用）

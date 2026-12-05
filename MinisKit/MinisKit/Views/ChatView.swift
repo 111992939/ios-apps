@@ -5,7 +5,9 @@ import PhotosUI
 @MainActor
 final class ChatEngine: ObservableObject {
     @Published var draft = ""
-    private var running = false
+    @Published var running = false
+    private var task: Task<Void, Never>?
+    private var cancelled = false
 
     static let systemPrompt = """
     你是 Lumo，运行在 iPhone 上的 AI 助手。
@@ -51,11 +53,31 @@ final class ChatEngine: ObservableObject {
         st.append(msg)
         st.busy = true
         running = true
-        Task {
+        cancelled = false
+        task = Task {
             await loop(st, provider: p)
             st.busy = false
             running = false
+            task = nil
         }
+    }
+
+    /// 打断当前任务
+    func stop(_ st: AppState) {
+        cancelled = true
+        task?.cancel()
+        task = nil
+        running = false
+        st.busy = false
+        st.append(.system("已停止"))
+    }
+
+    /// 插话：把新消息插进正在跑的对话
+    func interject(_ st: AppState, text: String) {
+        guard !text.isEmpty else { return }
+        st.append(.user(text))
+        st.append(.system("（用户在你执行过程中插话，请参考这条继续）"))
+        // 不取消任务，让模型下一轮看到
     }
 
     /// 上下文过长时裁掉中段，只保留最近若干条，避免 token 爆掉
@@ -77,8 +99,14 @@ final class ChatEngine: ObservableObject {
     private func loop(_ st: AppState, provider p: Provider) async {
         let key = st.apiKey(for: p)
         compactIfNeeded(st)
+
+        func bail() -> Bool {
+            if cancelled || Task.isCancelled { return true }
+            return false
+        }
         let maxRounds = UserDefaults.standard.object(forKey: "pref.maxRounds") as? Int ?? 8
         for round in 0..<max(1, maxRounds) {
+            if bail() { return }
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
             do {
                 let reply = try await LLMService.shared.chat(
@@ -396,6 +424,10 @@ struct ChatView: View {
             effortButton
 
             Button {
+                if st.busy {
+                    engine.stop(st)
+                    return
+                }
                 focused = false
                 engine.send(st,
                             image: pendingImage,
@@ -405,11 +437,14 @@ struct ChatView: View {
                 pendingFileText = nil
                 pendingFileName = nil
             } label: {
-                Image(systemName: st.busy ? "hourglass" : "arrow.up.circle.fill")
+                Image(systemName: st.busy ? "stop.circle.fill"
+                                           : "arrow.up.circle.fill")
                     .font(.system(size: 31))
-                    .foregroundStyle(canSend ? Color.accentColor : Color(.tertiaryLabel))
+                    .foregroundStyle(st.busy ? Color.red
+                                             : (canSend ? Color.accentColor
+                                                        : Color(.tertiaryLabel)))
             }
-            .disabled(!canSend)
+            .disabled(!canSend && !st.busy)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)

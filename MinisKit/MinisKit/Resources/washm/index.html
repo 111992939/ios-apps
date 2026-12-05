@@ -53,22 +53,29 @@
     origLog.apply(console, args);
   };
 
-  // 等 wasm 初始化完成
-  const t = setInterval(async () => {
+  // 等 wasm 实例就绪（washm.js 完成后会设置 __washm_start）
+  const t = setInterval(() => {
     if (typeof LumoShell === 'undefined') return;
-    try {
-      const r = await LumoShell.warmup();
-      clearInterval(t);
-      LumoShell.ready = true;
-      if (window.webkit?.messageHandlers?.shell) {
-        window.webkit.messageHandlers.shell.postMessage({ type: 'ready' });
-      }
-      console.log('ready');
-    } catch (e) {
-      clearInterval(t);
-      console.log('init failed: ' + e.message);
+    if (typeof window.__washm_start !== 'function') return;
+    clearInterval(t);
+    LumoShell.ready = true;
+    console.log('bash ready');
+    if (window.webkit?.messageHandlers?.shell) {
+      window.webkit.messageHandlers.shell.postMessage({ type: 'ready' });
     }
-  }, 400);
+  }, 300);
+
+  // 30 秒还没好就报错
+  setTimeout(() => {
+    if (!LumoShell || !LumoShell.ready) {
+      console.log('bash 初始化超时');
+      if (window.webkit?.messageHandlers?.shell) {
+        window.webkit.messageHandlers.shell.postMessage({
+          type: 'error', text: '初始化超时'
+        });
+      }
+    }
+  }, 30000);
 })();
 </script>
 </body>

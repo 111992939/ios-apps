@@ -52,6 +52,11 @@ final class PythonRunner: NSObject, ObservableObject {
         }
 
         let cfg = WKWebViewConfiguration()
+        // 注册自定义协议，让 fetch 能读到 bundle 里的 wasm
+        if let dir = Bundle.main.url(forResource: "pyodide", withExtension: nil) {
+            let h = BundleSchemeHandler(rootDir: dir, scheme: "lumo-bundle")
+            cfg.setURLSchemeHandler(h, forURLScheme: "lumo-bundle")
+        }
         cfg.allowsInlineMediaPlayback = true
         let handler = WeakHandler(self)
         cfg.userContentController.add(handler, name: "py")
@@ -62,12 +67,14 @@ final class PythonRunner: NSObject, ObservableObject {
         web = w
         attachToWindow(w)
 
-        // 优先用 App 内置的 Pyodide（离线可用，秒开）
+        // 用自定义 scheme 加载内置 Pyodide：file:// 无法 fetch wasm，会报 CORS
         if let dir = Bundle.main.url(forResource: "pyodide", withExtension: nil) {
             let idx = dir.appendingPathComponent("index.html")
             if FileManager.default.fileExists(atPath: idx.path) {
-                w.loadFileURL(idx, allowingReadAccessTo: dir)
-                return await withCheckedContinuation { c in bootWaiters.append(c) }
+                if let u = URL(string: "lumo-bundle://app/index.html") {
+                    w.load(URLRequest(url: u))
+                    return await withCheckedContinuation { c in bootWaiters.append(c) }
+                }
             }
         }
 

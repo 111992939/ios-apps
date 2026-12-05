@@ -337,8 +337,10 @@ if (isNode) {
       instance.exports.washm_set_platform(1); // 1 = browser
     }
 
-    // Start the WASM module
-    instance.exports._start();
+    // 不在这里自动 start，交给 LumoShell 控制时序
+    window.__washm_start = function () {
+      return instance.exports._start();
+    };
   }
 
   mainBrowser().catch(err => {

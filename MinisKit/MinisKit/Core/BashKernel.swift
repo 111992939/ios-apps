@@ -19,6 +19,10 @@ final class BashKernel: NSObject, ObservableObject {
         let cfg = WKWebViewConfiguration()
         cfg.preferences.setValue(true, forKey: "allowFileAccessFromFileURLs")
         cfg.setValue(true, forKey: "allowUniversalAccessFromFileURLs")
+        if let dir = Bundle.main.url(forResource: "washm", withExtension: nil) {
+            let h = BundleSchemeHandler(rootDir: dir, scheme: "lumo-shell")
+            cfg.setURLSchemeHandler(h, forURLScheme: "lumo-shell")
+        }
 
         let handler = ScriptHandler { [weak self] body in
             Task { @MainActor in self?.handle(body) }
@@ -31,10 +35,11 @@ final class BashKernel: NSObject, ObservableObject {
             booting = false
             return
         }
-        let html = dir.appendingPathComponent("index.html")
         let wv = WKWebView(frame: .zero, configuration: cfg)
         wv.isHidden = true
-        wv.loadFileURL(html, allowingReadAccessTo: dir)
+        if let u = URL(string: "lumo-shell://app/index.html") {
+            wv.load(URLRequest(url: u))
+        }
         webView = wv
 
         // 最多等 20 秒

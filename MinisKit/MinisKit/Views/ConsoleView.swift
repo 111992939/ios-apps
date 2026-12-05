@@ -6,8 +6,10 @@ struct ConsoleView: View {
     @State private var input = ""
     @FocusState private var focused: Bool
     @AppStorage("pref.consoleFont") private var conFont: Double = 12
+    @ObservedObject private var bash = BashKernel.shared
 
     var body: some View {
+        _ = bash.ready  // 触发依赖
         VStack(spacing: 0) {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -63,7 +65,20 @@ struct ConsoleView: View {
                     .frame(height: 0.5)
             }
         }
+        .onAppear { BashKernel.shared.boot() }
         .navigationTitle("控制台")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                HStack(spacing: 4) {
+                    Circle()
+                        .fill(bash.ready ? Color.green : Color.orange)
+                        .frame(width: 6, height: 6)
+                    Text(bash.ready ? "bash" : (bash.error != nil ? "内置" : "加载中"))
+                        .font(.system(size: 10, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(Color(red: 0.086, green: 0.098, blue: 0.125),
                            for: .navigationBar)
