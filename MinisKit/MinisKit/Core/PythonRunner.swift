@@ -108,14 +108,11 @@ final class PythonRunner: NSObject, ObservableObject {
 
         return await withCheckedContinuation { c in
             waits[id] = c
-            let js = "runCode(\(id), \(payload));"
-            w.evaluateJavaScript(js) { _, err in
-                if let err = err {
-                    if let cont = self.waits.removeValue(forKey: id) {
-                        cont.resume(returning: "JS 错误: \(err.localizedDescription)")
-                    }
-                }
-            }
+            // runCode 是 async，返回 Promise；WKWebView 无法序列化会报
+            // "type not supported"。结果实际走 postMessage 回传，
+            // 所以这里不读返回值，也不把错误当失败。
+            let js = "void runCode(\(id), \(payload));"
+            w.evaluateJavaScript(js, completionHandler: nil)
             // 超时保护
             Task {
                 try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))

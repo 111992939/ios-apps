@@ -17,6 +17,7 @@
   let stdinBuf = new Uint8Array(0);
   let stdinPos = 0;
   let exited = false;
+  let currentCmd = 'true';
   let exitCode = 0;
 
   // instance 由 washm.js 挂在 globalThis.__washm_bootstrap.instance
@@ -345,14 +346,23 @@
     clock_res_get(id, out) { wU64(out, 1000000n); return E.SUCCESS; },
 
     args_sizes_get(count, size) {
-      wU32(count, 1);
-      wU32(size, 7);
+      const args = ['washm', '-c', currentCmd];
+      let total = 0;
+      for (const a of args) total += enc(a).length + 1;
+      wU32(count, args.length);
+      wU32(size, total);
       return E.SUCCESS;
     },
 
     args_get(argv, buf) {
-      wU32(argv, buf);
-      mem().set(enc('washm\0'), buf);
+      const args = ['washm', '-c', currentCmd];
+      let off = 0;
+      args.forEach((a, i) => {
+        wU32(argv + i * 4, buf + off);
+        const b = enc(a + '\0');
+        mem().set(b, buf + off);
+        off += b.length;
+      });
       return E.SUCCESS;
     },
 
@@ -393,7 +403,8 @@
       outBuf = '';
       errBuf = '';
       exited = false;
-      stdinBuf = enc(cmd + '\nexit\n');
+      currentCmd = cmd;
+      stdinBuf = enc('');
       stdinPos = 0;
 
       try {
