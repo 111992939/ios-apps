@@ -11,7 +11,9 @@ settings:
     # 逐文件编译，避免整模块编译时内存峰值过高导致编译器被杀
     SWIFT_COMPILATION_MODE: singlefile
     SWIFT_STRICT_CONCURRENCY: minimal
-    SWIFT_OPTIMIZATION_LEVEL: "-Onone"
+    SWIFT_OPTIMIZATION_LEVEL: "-Osize"
+    # Xcode 26 会把代码塞进 debug dylib，导致包一运行就崩
+    ENABLE_DEBUG_DYLIB: NO
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: NO
     ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
