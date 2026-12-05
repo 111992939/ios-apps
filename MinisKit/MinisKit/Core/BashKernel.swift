@@ -61,7 +61,8 @@ final class BashKernel: NSObject, ObservableObject {
                 if ready { break }
             }
             if !ready {
-                return "error: shell 未就绪\(error.map { " (\($0))" } ?? "")"
+                let detail = error.map { " (" + $0 + ")" } ?? ""
+                return "error: shell 未就绪" + detail
             }
         }
         guard let wv = webView else { return "error: 无 webview" }
