@@ -159,7 +159,14 @@ actor ToolRunner {
         switch name {
         case "console_exec":
             let cmd = args["command"] as? String ?? ""
-            return await Console.shared.exec(cmd)
+            guard !cmd.isEmpty else { return "error: 缺少 command" }
+            // 优先用真 bash（washm WASM）；未就绪时回退到内置解释器
+            let bash = await BashKernel.shared.run(cmd)
+            if bash.hasPrefix("error: shell 未就绪") {
+                return await Console.shared.exec(cmd)
+            }
+            // 把宿主 work/ 里的脚本同步进去，便于 sh xxx.sh
+            return bash
 
         case "fs_list":
             return list(args["path"] as? String ?? "/")

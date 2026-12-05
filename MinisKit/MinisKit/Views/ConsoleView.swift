@@ -112,7 +112,11 @@ struct ConsoleView: View {
         input = ""
         con.append(.input, "\(con.cwd) $ \(cmd)")
         Task {
-            let out = await con.exec(cmd)
+            // 优先真 bash，未就绪则回退内置解释器
+            var out = await BashKernel.shared.run(cmd)
+            if out.hasPrefix("error: shell 未就绪") {
+                out = await con.exec(cmd)
+            }
             if !out.isEmpty { con.append(.output, out) }
         }
     }

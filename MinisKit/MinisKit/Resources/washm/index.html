@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<style>
+  body {
+    margin: 0; padding: 0;
+    background: #111418;
+    color: #d8dee9;
+    font: 12px/ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  #out {
+    padding: 10px 12px 60px;
+    white-space: pre-wrap;
+    word-break: break-word;
+    line-height: 1.55;
+  }
+  .err { color: #ff8b7a; }
+  .cmd { color: #7ee787; }
+  .meta { color: #6b7280; }
+</style>
+</head>
+<body>
+<div id="out"></div>
+
+<script src="wasi.js"></script>
+<script src="washm.js"></script>
+<script>
+(function () {
+  const out = document.getElementById('out');
+  let buf = '';
+
+  function flush() {
+    if (!buf) return;
+    const div = document.createElement('div');
+    // 标记命令回显
+    if (buf.startsWith('$ ')) div.className = 'cmd';
+    div.textContent = buf;
+    out.appendChild(div);
+    buf = '';
+    window.scrollTo(0, document.body.scrollHeight);
+  }
+
+  // washm 的 stdout 走 console.log，这里截获
+  const origLog = console.log;
+  console.log = function (...args) {
+    const s = args.map(String).join(' ');
+    if (s.trim()) {
+      buf += s.endsWith('\n') ? s : s + '\n';
+      flush();
+    }
+    origLog.apply(console, args);
+  };
+
+  // 等 wasm 初始化完成
+  const t = setInterval(async () => {
+    if (typeof LumoShell === 'undefined') return;
+    try {
+      const r = await LumoShell.warmup();
+      clearInterval(t);
+      LumoShell.ready = true;
+      if (window.webkit?.messageHandlers?.shell) {
+        window.webkit.messageHandlers.shell.postMessage({ type: 'ready' });
+      }
+      console.log('ready');
+    } catch (e) {
+      clearInterval(t);
+      console.log('init failed: ' + e.message);
+    }
+  }, 400);
+})();
+</script>
+</body>
+</html>

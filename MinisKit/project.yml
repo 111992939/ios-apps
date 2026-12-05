@@ -23,6 +23,8 @@ targets:
           - "Resources"
       - path: MinisKit/Resources/pyodide
         type: folder
+      - path: MinisKit/Resources/washm
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit
