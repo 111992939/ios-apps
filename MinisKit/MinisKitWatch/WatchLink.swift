@@ -93,6 +93,12 @@ extension WatchLink: WCSessionDelegate {
         }
     }
 
+    nonisolated func sessionDidBecomeInactive(_ session: WCSession) {}
+
+    nonisolated func sessionDidDeactivate(_ session: WCSession) {
+        session.activate()
+    }
+
     nonisolated func sessionReachabilityDidChange(_ session: WCSession) {
         Task { @MainActor in self.reachable = session.isReachable }
     }
