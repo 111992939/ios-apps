@@ -1,5 +1,7 @@
+#if canImport(ActivityKit) && canImport(SwiftUI)
 import Foundation
 import ActivityKit
+
 
 /// 主 App 与 Widget 共用：AI 正在做什么
 @available(iOS 16.1, *)
@@ -64,3 +66,5 @@ enum LumoLive {
         }
     }
 }
+
+#endif
