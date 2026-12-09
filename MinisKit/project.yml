@@ -71,6 +71,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.watchkitapp
         INFOPLIST_FILE: MinisKitWatch/Info.plist
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
     dependencies:
@@ -95,6 +98,9 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.widget
         INFOPLIST_FILE: MinisKitWidget/Info.plist
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
         GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
