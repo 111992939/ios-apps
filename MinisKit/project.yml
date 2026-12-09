@@ -48,6 +48,8 @@ targets:
         embed: true
       - target: MinisKitWatch
         embed: true
+      - sdk: ActivityKit.framework
+      - sdk: WidgetKit.framework
       - sdk: WebKit.framework
       - sdk: JavaScriptCore.framework
       - sdk: EventKit.framework
