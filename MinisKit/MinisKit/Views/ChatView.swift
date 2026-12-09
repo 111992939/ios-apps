@@ -4,6 +4,7 @@ import PhotosUI
 
 @MainActor
 final class ChatEngine: ObservableObject {
+    static let shared = ChatEngine()
     @Published var draft = ""
     @Published var running = false
     private var task: Task<Void, Never>?
@@ -54,12 +55,22 @@ final class ChatEngine: ObservableObject {
         st.busy = true
         running = true
         cancelled = false
+        if #available(iOS 16.1, *) {
+            LumoLive.start(title: String(text.prefix(20)), model: p.model)
+        }
         task = Task {
             await loop(st, provider: p)
             st.busy = false
             running = false
             task = nil
+            if #available(iOS 16.1, *) { LumoLive.end() }
         }
+    }
+
+    /// 供手表等外部来源调用：直接跑一轮
+    func runExternal(_ st: AppState, provider p: Provider) async {
+        cancelled = false
+        await loop(st, provider: p)
     }
 
     /// 打断当前任务
@@ -70,6 +81,7 @@ final class ChatEngine: ObservableObject {
         running = false
         st.busy = false
         st.append(.system("已停止"))
+        if #available(iOS 16.1, *) { LumoLive.end() }
     }
 
     /// 插话：把新消息插进正在跑的对话
@@ -107,6 +119,10 @@ final class ChatEngine: ObservableObject {
         let maxRounds = UserDefaults.standard.object(forKey: "pref.maxRounds") as? Int ?? 8
         for round in 0..<max(1, maxRounds) {
             if bail() { return }
+            if #available(iOS 16.1, *) {
+                LumoLive.update(status: round == 0 ? "正在思考" : "调用工具中",
+                                round: round, model: p.model)
+            }
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
             do {
                 let reply = try await LLMService.shared.chat(
@@ -206,9 +222,10 @@ struct ChatView: View {
                         Image(uiImage: img)
                             .resizable()
                             .scaledToFill()
+                            .scaleEffect(wallpaper.scale)
                             .ignoresSafeArea()
                         (wallpaper.isDark ? Color.black : Color.white)
-                            .opacity(wallpaper.isDark ? 0.62 : 0.72)
+                            .opacity(wallpaper.dim)
                             .ignoresSafeArea()
                     }
                 } else {
@@ -532,15 +549,15 @@ struct ChatView: View {
         }
 
         guard let raw = try? Data(contentsOf: url) else { return }
-        if raw.count > 300_000 {
-            st.append(.assistant("文件太大（\(raw.count / 1024) KB），请选 300 KB 以内的文本文件。"))
+        if raw.count > 5_000_000 {
+            st.append(.assistant("文件超过 5 MB，读不了。"))
             return
         }
         guard let text = String(data: raw, encoding: .utf8) else {
             st.append(.assistant("这个文件不是纯文本。"))
             return
         }
-        pendingFileText = String(text.prefix(60_000))
+        pendingFileText = String(text.prefix(200_000))
         pendingFileName = url.lastPathComponent
     }
 
@@ -549,8 +566,8 @@ struct ChatView: View {
             guard let url = url else { return }
             Task { @MainActor in
                 guard let raw = try? Data(contentsOf: url) else { return }
-                if raw.count > 300_000 {
-                    AppState.shared.append(.assistant("文件太大（\(raw.count / 1024) KB），请选 300 KB 以内的文本文件。"))
+                if raw.count > 5_000_000 {
+                    AppState.shared.append(.assistant("文件超过 5 MB，读不了。"))
                     return
                 }
                 guard let text = String(data: raw, encoding: .utf8) else {

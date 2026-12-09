@@ -123,6 +123,28 @@ struct PreferencesView: View {
                         .frame(height: 88)
                         .frame(maxWidth: .infinity)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("缩放").font(.caption)
+                            Spacer()
+                            Text(String(format: "%.0f%%", wallpaper.scale * 100))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $wallpaper.scale, in: 0.6...1.6, step: 0.05)
+                    }
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("遮罩").font(.caption)
+                            Spacer()
+                            Text(String(format: "%.0f%%", wallpaper.dim * 100))
+                                .font(.system(size: 11, design: .monospaced))
+                                .foregroundStyle(.secondary)
+                        }
+                        Slider(value: $wallpaper.dim, in: 0.3...0.95, step: 0.05)
+                    }
+
                     HStack(spacing: 8) {
                         Circle().fill(wallpaper.accent).frame(width: 18, height: 18)
                         Text("提取的主题色").font(.caption).foregroundStyle(.secondary)

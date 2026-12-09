@@ -10,6 +10,14 @@ final class Wallpaper: ObservableObject {
     @Published var accent: Color = .accentColor
     @Published var isDark = false
     @Published var enabled = false
+    /// 缩放比例（0.6 - 1.6）
+    @Published var scale: Double = 1.0 {
+        didSet { UserDefaults.standard.set(scale, forKey: "pref.wallpaperScale") }
+    }
+    /// 亮度遮罩强度（0.3 - 0.9）
+    @Published var dim: Double = 0.7 {
+        didSet { UserDefaults.standard.set(dim, forKey: "pref.wallpaperDim") }
+    }
 
     private let fm = FileManager.default
     var fileURL: URL {
@@ -17,7 +25,11 @@ final class Wallpaper: ObservableObject {
             .appendingPathComponent("wallpaper.jpg")
     }
 
-    init() { load() }
+    init() {
+        scale = UserDefaults.standard.object(forKey: "pref.wallpaperScale") as? Double ?? 1.0
+        dim = UserDefaults.standard.object(forKey: "pref.wallpaperDim") as? Double ?? 0.7
+        load()
+    }
 
     func load() {
         enabled = UserDefaults.standard.bool(forKey: "pref.wallpaperOn")

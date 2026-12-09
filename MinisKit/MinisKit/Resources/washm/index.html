@@ -1,81 +1,26 @@
 <!DOCTYPE html>
 <html>
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
-<style>
-  body {
-    margin: 0; padding: 0;
-    background: #111418;
-    color: #d8dee9;
-    font: 12px/ui-monospace, SFMono-Regular, Menlo, monospace;
-  }
-  #out {
-    padding: 10px 12px 60px;
-    white-space: pre-wrap;
-    word-break: break-word;
-    line-height: 1.55;
-  }
-  .err { color: #ff8b7a; }
-  .cmd { color: #7ee787; }
-  .meta { color: #6b7280; }
-</style>
-</head>
+<head><meta charset="utf-8"></head>
 <body>
-<div id="out"></div>
-
-<script src="wasi.js"></script>
-<script src="washm.js"></script>
+<script src="loader.js"></script>
 <script>
 (function () {
-  const out = document.getElementById('out');
-  let buf = '';
-
-  function flush() {
-    if (!buf) return;
-    const div = document.createElement('div');
-    // 标记命令回显
-    if (buf.startsWith('$ ')) div.className = 'cmd';
-    div.textContent = buf;
-    out.appendChild(div);
-    buf = '';
-    window.scrollTo(0, document.body.scrollHeight);
+  function notify(msg) {
+    try {
+      window.webkit && window.webkit.messageHandlers &&
+        window.webkit.messageHandlers.shell &&
+        window.webkit.messageHandlers.shell.postMessage(msg);
+    } catch (e) {}
   }
 
-  // washm 的 stdout 走 console.log，这里截获
-  const origLog = console.log;
-  console.log = function (...args) {
-    const s = args.map(String).join(' ');
-    if (s.trim()) {
-      buf += s.endsWith('\n') ? s : s + '\n';
-      flush();
+  (async function () {
+    const ok = await LumoShell.init();
+    if (ok) {
+      notify({ type: 'ready' });
+    } else {
+      notify({ type: 'error', text: LumoShell.error || '初始化失败' });
     }
-    origLog.apply(console, args);
-  };
-
-  // 等 wasm 实例就绪（washm.js 完成后会设置 __washm_start）
-  const t = setInterval(() => {
-    if (typeof LumoShell === 'undefined') return;
-    if (typeof window.__washm_start !== 'function') return;
-    clearInterval(t);
-    LumoShell.ready = true;
-    console.log('bash ready');
-    if (window.webkit?.messageHandlers?.shell) {
-      window.webkit.messageHandlers.shell.postMessage({ type: 'ready' });
-    }
-  }, 300);
-
-  // 30 秒还没好就报错
-  setTimeout(() => {
-    if (!LumoShell || !LumoShell.ready) {
-      console.log('bash 初始化超时');
-      if (window.webkit?.messageHandlers?.shell) {
-        window.webkit.messageHandlers.shell.postMessage({
-          type: 'error', text: '初始化超时'
-        });
-      }
-    }
-  }, 30000);
+  })();
 })();
 </script>
 </body>

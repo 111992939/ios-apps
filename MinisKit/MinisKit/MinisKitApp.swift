@@ -9,6 +9,10 @@ struct MinisKitApp: App {
 
     init() {
         RenewalScheduler.register()
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_500_000_000)
+            PhoneWatchBridge.shared.activate()
+        }
         let on = UserDefaults.standard.object(forKey: "pref.keepAlive") as? Bool ?? false
         if on {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
@@ -49,7 +53,7 @@ struct MinisKitApp: App {
         case "ipa":
             do {
                 let (info, _) = try store.importIPA(from: url)
-                store.log(.success, "已接收 \(info.name)，去「侧载」页点安装")
+                store.log(.success, "已收到 \(info.name)")
             } catch {
                 store.log(.error, error.localizedDescription)
             }
@@ -158,9 +162,6 @@ struct RootTabView: View {
                 }
                 .tag(3)
 
-            NavigationStack { LibraryView() }
-                .tabItem { Label("侧载", systemImage: "shippingbox.fill") }
-                .tag(4)
         }
         .tint(wallpaper.image == nil ? Color.accentColor : wallpaper.accent)
         .onAppear { Wallpaper.shared.load() }
@@ -206,109 +207,6 @@ struct SettingsHubView: View {
                 Text("AI")
             }
 
-            Section {
-                NavigationLink {
-                    CodecToolView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("curlybraces.square.fill", .blue)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("编码工具箱")
-                            Text("Base64 · URL · Hex · JWT · 时间戳")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                NavigationLink {
-                    RegexToolView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("textformat.abc", .orange)
-                        Text("正则测试")
-                    }
-                }
-
-                NavigationLink {
-                    MockServerView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("server.rack", .green)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Mock 服务")
-                            Text("本地起接口，前端直接调")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                NavigationLink {
-                    ResponsivePreviewView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("rectangle.on.rectangle", .pink)
-                        Text("响应式预览")
-                    }
-                }
-
-                NavigationLink {
-                    PluginsView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("puzzlepiece.extension.fill", .purple)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("插件")
-                            Text("\(PluginStore.shared.plugins.count) 个 · \(PluginRegistry.specs.count) 个工具")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                NavigationLink {
-                    UsageView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("chart.bar.fill", .teal)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Token 用量")
-                            Text("\(TokenStats.shared.total.total) tokens")
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                }
-
-                NavigationLink {
-                    PreferencesView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("slider.horizontal.3", .blue)
-                        Text("偏好设置")
-                    }
-                }
-
-                NavigationLink {
-                    StorageView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("externaldrive.fill", .gray)
-                        Text("存储与清理")
-                    }
-                }
-
-                NavigationLink {
-                    LogView()
-                } label: {
-                    HStack(spacing: 12) {
-                        icon("text.alignleft", .orange)
-                        Text("运行日志")
-                        Spacer()
-                        Text("\(sideload.logs.count)")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            } header: {
-                Text("侧载")
-            }
 
             Section("关于") {
                 row("工具", "\(ToolRunner.specs.count) 个")
