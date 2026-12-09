@@ -67,17 +67,11 @@ targets:
       - path: MinisKitWatch
         excludes:
           - "Info.plist"
-    info:
-      path: MinisKitWatch/Info.plist
-      properties:
-        CFBundleDisplayName: Lumo
-        WKApplication: true
-        WKCompanionAppBundleIdentifier: com.yourname.miniskit
-        WKRunsIndependentlyOfCompanionApp: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.watchkitapp
         INFOPLIST_FILE: MinisKitWatch/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
     dependencies:
       - sdk: WatchConnectivity.framework
@@ -101,6 +95,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.widget
         INFOPLIST_FILE: MinisKitWidget/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         SKIP_INSTALL: YES
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
     dependencies:
