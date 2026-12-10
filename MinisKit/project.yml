@@ -46,9 +46,8 @@ targets:
     dependencies:
       - target: MinisKitWidget
         embed: true
-      # Watch 需要独立签名，侧载装不上，暂时禁用
-      # - target: MinisKitWatch
-      #   embed: true
+      - target: MinisKitWatch
+        embed: true
       - sdk: ActivityKit.framework
       - sdk: WidgetKit.framework
       - sdk: WebKit.framework
@@ -62,53 +61,52 @@ targets:
       - sdk: BackgroundTasks.framework
       - sdk: UniformTypeIdentifiers.framework
 
-# Watch target 暂时禁用（签名问题）
-  #   MinisKitWatch:
-  #     type: application
-  #     platform: watchOS
-  #     deploymentTarget: "10.0"
-  #     sources:
-  #       - path: MinisKitWatch
-  #         excludes:
-  #           - "Info.plist"
-  #     settings:
-  #       base:
-  #         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.watchkitapp
-  #         INFOPLIST_FILE: MinisKitWatch/Info.plist
-  #         SDKROOT: watchos
-  #         SUPPORTED_PLATFORMS: "watchos watchsimulator"
-  #         TARGETED_DEVICE_FAMILY: "4"
-  #         GENERATE_INFOPLIST_FILE: NO
-  #         SKIP_INSTALL: YES
-  #     dependencies:
-  #       - sdk: WatchConnectivity.framework
+  MinisKitWatch:
+    type: application
+    platform: watchOS
+    deploymentTarget: "10.0"
+    sources:
+      - path: MinisKitWatch
+        excludes:
+          - "Info.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.watchkitapp
+        INFOPLIST_FILE: MinisKitWatch/Info.plist
+        SDKROOT: watchos
+        SUPPORTED_PLATFORMS: "watchos watchsimulator"
+        TARGETED_DEVICE_FAMILY: "4"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+    dependencies:
+      - sdk: WatchConnectivity.framework
 
-  #   MinisKitWidget:
-  #     type: app-extension
-  #     platform: iOS
-  #     deploymentTarget: "17.0"
-  #     sources:
-  #       - path: MinisKitWidget
-  #         excludes:
-  #           - "Info.plist"
-  #       - path: Shared/LumoActivity.swift
-  #     info:
-  #       path: MinisKitWidget/Info.plist
-  #       properties:
-  #         CFBundleDisplayName: Lumo
-  #         NSExtension:
-  #           NSExtensionPointIdentifier: com.apple.widgetkit-extension
-  #     settings:
-  #       base:
-  #         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.widget
-  #         INFOPLIST_FILE: MinisKitWidget/Info.plist
-  #         SDKROOT: iphoneos
-  #         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
-  #         TARGETED_DEVICE_FAMILY: "1"
-  #         GENERATE_INFOPLIST_FILE: NO
-  #         SKIP_INSTALL: YES
-  #         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
-  #     dependencies:
-  #       - sdk: WidgetKit.framework
-  #       - sdk: SwiftUI.framework
-  #       - sdk: ActivityKit.framework
+  MinisKitWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: MinisKitWidget
+        excludes:
+          - "Info.plist"
+      - path: Shared/LumoActivity.swift
+    info:
+      path: MinisKitWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Lumo
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.yourname.miniskit.widget
+        INFOPLIST_FILE: MinisKitWidget/Info.plist
+        SDKROOT: iphoneos
+        SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: NO
+        SKIP_INSTALL: YES
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+      - sdk: ActivityKit.framework
