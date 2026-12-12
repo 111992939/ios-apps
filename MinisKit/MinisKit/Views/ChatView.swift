@@ -9,6 +9,8 @@ final class ChatEngine: ObservableObject {
     @Published var running = false
     private var task: Task<Void, Never>?
     private var cancelled = false
+    /// 摘要缓存：key 是"被压缩的消息条数"，避免每轮重复总结
+    private var summaryCache: [String: String] = [:]
 
     static let systemPrompt = """
     你是 Lumo，运行在 iPhone 上的 AI 助手。
@@ -149,29 +151,65 @@ final class ChatEngine: ObservableObject {
     }
 
     /// 上下文过长时裁掉中段，只保留最近若干条，避免 token 爆掉
-    private func compactIfNeeded(_ st: AppState) {
+    /// 上下文超长时让模型自己写摘要，然后「摘要 + 最近若干条」发给服务端。
+    /// 关键：只改「发给模型的内容」，st.messages 一条都不删。
+    private func contextWindow(_ msgs: [ChatMessage],
+                               provider p: Provider,
+                               key: String) async -> [ChatMessage] {
         let limit = UserDefaults.standard.object(forKey: "pref.ctxLimit") as? Int ?? 36
-        guard st.messages.count > limit else { return }
+        guard msgs.count > limit else { return msgs }
 
-        let keep = 24
-        var tail = Array(st.messages.suffix(keep))
-        // 不能把工具组切开：开头若是 tool 消息，说明它的 assistant 被裁掉了，
-        // 留着会变成孤儿，服务端直接 400
-        while let first = tail.first, first.role == .tool {
-            tail.removeFirst()
+        let keep = 14
+        let older = Array(msgs.dropLast(keep))
+        var recent = Array(msgs.suffix(keep))
+        while let first = recent.first, first.role == .tool {
+            recent.removeFirst()
         }
-        let dropped = st.messages.count - tail.count
-        var compacted: [ChatMessage] = [
-            .system("（为节省 token，已省略较早的 \(dropped) 条消息）")
-        ]
-        compacted.append(contentsOf: tail)
-        st.messages = compacted
-        st.append(.system("上下文已压缩：省略 \(dropped) 条，保留最近 \(keep) 条"))
+        guard !older.isEmpty else { return recent }
+
+        let cacheKey = "n\(older.count)"
+        if let cached = summaryCache[cacheKey] {
+            return [.system("【此前对话摘要】\n\(cached)")] + recent
+        }
+
+        // 拼给压缩器看的原文
+        let digest = older.compactMap { m -> String? in
+            let t = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return nil }
+            return (m.role == .user ? "用户：" : "助手：") + String(t.prefix(400))
+        }.joined(separator: "\n")
+
+        var summary = ""
+        if !digest.isEmpty {
+            let ask = """
+            把下面这段对话压缩成要点。必须保留：
+            1) 用户最终想要什么
+            2) 已经确定的做法/结论
+            3) 还没做完的事
+            4) 出现过的文件名、路径、命令
+            不超过 300 字，直接给摘要，不要寒暄。
+
+            \(digest)
+            """
+            if let r = try? await LLMService.shared.chat(
+                provider: p, key: key,
+                system: "你是上下文压缩器，只输出摘要正文。",
+                messages: [.user(ask)], tools: []) {
+                summary = r.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        if summary.isEmpty {
+            summary = "（较早的 \(older.count) 条消息已省略）"
+        }
+
+        summaryCache[cacheKey] = summary
+        return [.system("【此前对话摘要】\n\(summary)")] + recent
     }
+
+
 
     private func loop(_ st: AppState, provider p: Provider) async {
         let key = st.apiKey(for: p)
-        compactIfNeeded(st)
 
         func bail() -> Bool {
             if cancelled || Task.isCancelled { return true }
@@ -187,7 +225,8 @@ final class ChatEngine: ObservableObject {
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
             do {
                 // 请求历史要在插占位之前取，否则会把占位自己也发出去
-                let history = st.messages
+                let history = await contextWindow(st.messages,
+                                                  provider: p, key: key)
                 st.append(.assistant(""))
                 let idx = st.messages.count - 1
                 st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
