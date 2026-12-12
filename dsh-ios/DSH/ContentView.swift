@@ -5,14 +5,30 @@ struct DSHApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
-                .preferredColorScheme(.dark)
         }
     }
 }
 
-// MARK: - 主界面（运行时常驻）
+// MARK: - 根
 
 struct ContentView: View {
+    var body: some View {
+        TabView {
+            ChatView()
+                .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right.fill") }
+
+            PluginsView()
+                .tabItem { Label("插件", systemImage: "puzzlepiece.extension.fill") }
+
+            SettingsView()
+                .tabItem { Label("设置", systemImage: "gearshape.fill") }
+        }
+    }
+}
+
+// MARK: - 插件运行时
+
+struct PluginsView: View {
     @ObservedObject private var rt = Runtime.shared
     @State private var showMarket = false
 
@@ -23,20 +39,22 @@ struct ContentView: View {
                     .ignoresSafeArea()
                 RuntimeWebView()
             }
-            .navigationTitle(rt.ready ? "DSH 运行时" : "启动中…")
+            .navigationTitle(rt.ready ? "插件运行时" : "启动中…")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(rt.ready ? Color.green : Color.orange)
+                            .frame(width: 7, height: 7)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showMarket = true
                     } label: {
                         Image(systemName: "square.grid.2x2")
                     }
-                }
-                ToolbarItem(placement: .topBarLeading) {
-                    Circle()
-                        .fill(rt.ready ? Color.green : Color.orange)
-                        .frame(width: 8, height: 8)
                 }
             }
             .sheet(isPresented: $showMarket) {
@@ -145,9 +163,11 @@ struct MarketView: View {
         }
         let out = await rt.load(id: item.name, code: code)
         rt.note("\(item.name): \(out)")
-        msg = out.contains("\"ok\":true") ? "已加载，切到运行时看效果" : out
         if out.contains("\"ok\":true") {
+            msg = "已加载，切到「插件」页看效果"
             dismiss()
+        } else {
+            msg = out
         }
     }
 }
