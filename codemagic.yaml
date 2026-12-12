@@ -81,23 +81,6 @@ workflows:
           brew install xcodegen || true
           xcodegen --version
 
-      - name: Bundle DSH runtime deps
-        script: |
-          set -e
-          cd dsh-ios
-          npm init -y > /dev/null 2>&1 || true
-          npm install --no-audit --no-fund --legacy-peer-deps \
-            react@18.3.1 react-dom@18.3.1 \
-            @deepseek-ai/dsh-client-ui-primitives@0.0.1-rc.1 \
-            esbuild@0.23.1
-          npx esbuild deps-entry.js --bundle --minify --format=iife \
-            --global-name=DSHDEPS \
-            --define:process.env.NODE_ENV='"production"' \
-            --external:@deepseek-ai/cordis \
-            --external:@deepseek-ai/dsh-invariants \
-            --outfile=DSH/Resources/runtime/deps.js
-          ls -lh DSH/Resources/runtime/deps.js
-
       - name: Generate Xcode project
         script: |
           cd dsh-ios

@@ -27,8 +27,10 @@
 <div id="stage"></div>
 <pre id="log"></pre>
 
-<!-- 本地打包的 react + react-dom + UI 原语，不联网 -->
-<script src="deps.js"></script>
+<!-- 本地 React + UI 原语替身，完全不联网 -->
+<script src="react.js"></script>
+<script src="react-dom.js"></script>
+<script src="primitives.js"></script>
 
 <script>
 const $ = (id) => document.getElementById(id);
@@ -54,17 +56,17 @@ window.__ModuleLoader__ = { load: (m) => { reg = m; } };
 const deps = {};
 
 function boot() {
-  if (!window.DSHDEPS) {
+  if (!window.React || !window.ReactDOM) {
     dot.className = 'bad';
     stateEl.textContent = '运行时缺失';
-    log('✗ deps.js 没加载成功（打包产物缺失）', 'bad');
-    post({ type: 'error', text: 'deps.js missing' });
+    log('✗ React 没加载成功', 'bad');
+    post({ type: 'error', text: 'react missing' });
     return false;
   }
-  deps.react = window.DSHDEPS.React;
-  deps['react-dom'] = window.DSHDEPS.ReactDOM || window.DSHDEPS.ReactDOMClient;
-  deps['react-dom/client'] = window.DSHDEPS.ReactDOMClient;
-  deps['@deepseek-ai/dsh-client-ui-primitives'] = window.DSHDEPS.primitives;
+  deps.react = window.React;
+  deps['react-dom'] = window.ReactDOM;
+  deps['react-dom/client'] = window.ReactDOM;
+  deps['@deepseek-ai/dsh-client-ui-primitives'] = window.DSHPrimitives || {};
 
   dot.className = 'ok';
   stateEl.textContent = '运行时就绪';
