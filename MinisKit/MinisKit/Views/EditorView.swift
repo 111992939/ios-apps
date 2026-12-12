@@ -22,9 +22,8 @@ struct EditorView: View {
     @State private var showBrowser = false
     @State private var showAPI = false
     @AppStorage("pref.codeFont") private var codeFont: Double = 12.5
-    @State private var runOutput: String?
-    @State private var runTitle = ""
-    @State private var running = false
+    @State private var runURL: URL?
+    @State private var runRel = ""
 
     var body: some View {
         Group {
@@ -103,28 +102,10 @@ struct EditorView: View {
                 }
             }
             .onAppear(perform: reload)
-            .sheet(isPresented: Binding(
-                get: { runOutput != nil },
-                set: { if !$0 { runOutput = nil } })) {
-                NavigationStack {
-                    ScrollView {
-                        Text(runOutput ?? "")
-                            .font(.system(size: 11.5, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding()
-                    }
-                    .navigationTitle(runTitle)
-                    .navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button("完成") { runOutput = nil }
-                        }
-                    }
-                    .overlay {
-                        if running { ProgressView().scaleEffect(1.2) }
-                    }
-                }
+            .sheet(item: Binding(
+                get: { runURL.map { RunTarget(url: $0, rel: runRel) } },
+                set: { if $0 == nil { runURL = nil } })) { t in
+                RunSheet(file: t.url, relPath: t.rel)
             }
             .sheet(isPresented: $showPreview) {
                 PreviewSheet(source: previewSrc, title: previewTitle)
@@ -232,33 +213,8 @@ struct EditorView: View {
     }
 
     private func runFile(_ u: URL) {
-        guard let code = try? String(contentsOf: u, encoding: .utf8) else {
-            runOutput = "无法读取文件"
-            return
-        }
-        let ext = u.pathExtension.lowercased()
-        runTitle = u.lastPathComponent
-        runOutput = "运行中…"
-        running = true
-
-        Task { @MainActor in
-            var out = ""
-            switch ext {
-            case "py":
-                out = await PythonRunner.shared.run(code)
-            case "js":
-                out = await ToolRunner.shared.run(
-                    name: "js_eval",
-                    arguments: "{\"code\":\(Self.jsonStr(code))}")
-            case "sh":
-                out = await Console.shared.exec("sh \(rel(u))")
-            default:
-                out = "不支持的类型"
-            }
-            if out.isEmpty { out = "(无输出)" }
-            runOutput = out
-            running = false
-        }
+        runRel = rel(u)
+        runURL = u
     }
 
     static func jsonStr(_ s: String) -> String {

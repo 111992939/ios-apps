@@ -100,10 +100,22 @@ actor ToolRunner {
                  description: """
                  执行 Python 代码（CPython 经 Pyodide 编译为 WebAssembly，跑在 App 内置运行时）。\
                  支持标准库；装第三方包：import micropip; await micropip.install('numpy')。\
-                 首次调用需下载运行时（约 10MB），之后有缓存。
+                 首次调用需下载运行时（约 10MB），之后有缓存。\
+                 要跑工作区里已有的文件，用 path（例如 work/calculator.py），不用把源码贴进来；\
+                 args 是该脚本的命令行参数，stdin 是喂给 input() 的内容。\
+                 返回完整的 stdout + stderr + 异常堆栈。
                  """,
-                 parameters: ["code": ["type": "string", "description": "完整 Python 代码"]],
-                 required: ["code"]),
+                 parameters: [
+                    "code": ["type": "string",
+                             "description": "完整 Python 代码（临时计算用；跑文件时留空）"],
+                    "path": ["type": "string",
+                             "description": "工作区里的 .py 文件路径，如 work/calculator.py"],
+                    "args": ["type": "string",
+                             "description": "命令行参数，空格分隔，如 1+2*3"],
+                    "stdin": ["type": "string",
+                              "description": "标准输入内容，按行喂给 input()"]
+                 ],
+                 required: []),
 
         ToolSpec(name: "subagent_wait",
                  description: "等待已派发的子 agent 完成并返回结果。ids 留空表示等待全部。",
@@ -304,9 +316,18 @@ actor ToolRunner {
             return await SystemTools.shared.location()
 
         case "python_exec":
-            let code = args["code"] as? String ?? ""
-            guard !code.isEmpty else { return "error: 缺少 code" }
-            return await PythonRunner.shared.run(code)
+            var code = args["code"] as? String ?? ""
+            // 支持直接跑工作区里的 .py 文件：path 优先于 code
+            if let p = args["path"] as? String, !p.isEmpty {
+                let src = read(p)
+                if src.hasPrefix("error:") { return src }
+                code = src
+            }
+            guard !code.isEmpty else { return "error: 缺少 code 或 path" }
+            let argv = (args["args"] as? String ?? "")
+                .split(separator: " ").map(String.init)
+            let stdin = args["stdin"] as? String ?? ""
+            return await PythonRunner.shared.run(code, argv: argv, stdin: stdin)
 
         case "spawn_subagent":
             return await spawnSub(args)
@@ -419,7 +440,10 @@ actor ToolRunner {
     // MARK: 文件系统
 
     func resolve(_ path: String) -> URL {
-        let clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        var clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        // 模型常写 work/xxx，而 workRoot 本身就是 work 目录，避免套两层
+        if clean.hasPrefix("work/") { clean = String(clean.dropFirst(5)) }
+        if clean == "work" { clean = "" }
         return workRoot.appendingPathComponent(clean).standardizedFileURL
     }
 

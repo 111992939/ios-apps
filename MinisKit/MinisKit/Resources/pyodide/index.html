@@ -20,7 +20,8 @@ function post(o){ window.webkit.messageHandlers.py.postMessage(o); }
   }
 })();
 
-async function runCode(id, code){
+// argvJson / stdinText 可选；传了就能支持 sys.argv 与 input()
+async function runCode(id, code, argvJson, stdinText){
   buf = [];
   let ret = "";
   if (!py) {
@@ -28,6 +29,17 @@ async function runCode(id, code){
     return;
   }
   try {
+    var argv = [];
+    try { argv = JSON.parse(argvJson || "[]"); } catch (e) { argv = []; }
+
+    py.globals.set("__lumo_argv", argv);
+    py.globals.set("__lumo_stdin", stdinText || "");
+    await py.runPythonAsync(
+      "import sys, io\n" +
+      "sys.argv = ['main.py'] + [str(x) for x in __lumo_argv]\n" +
+      "sys.stdin = io.StringIO(__lumo_stdin)\n"
+    );
+
     const r = await py.runPythonAsync(code);
     if (r !== undefined && r !== null) ret = String(r);
   } catch (e) {

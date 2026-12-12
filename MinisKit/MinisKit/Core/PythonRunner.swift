@@ -98,20 +98,27 @@ final class PythonRunner: NSObject, ObservableObject {
 
     // MARK: 执行
 
-    func run(_ code: String, timeout: Double = 90) async -> String {
+    func run(_ code: String,
+             timeout: Double = 90,
+             argv: [String] = [],
+             stdin: String = "") async -> String {
         guard await ensure(), let w = web else {
             return "error: Python 运行时不可用（\(state.text)）"
         }
         seq += 1
         let id = seq
         let payload = jsonString(code)
+        let argvJSON = jsonString(
+            (try? JSONSerialization.data(withJSONObject: argv))
+                .flatMap { String(data: $0, encoding: .utf8) } ?? "[]")
+        let stdinJSON = jsonString(stdin)
 
         return await withCheckedContinuation { c in
             waits[id] = c
             // runCode 是 async，返回 Promise；WKWebView 无法序列化会报
             // "type not supported"。结果实际走 postMessage 回传，
             // 所以这里不读返回值，也不把错误当失败。
-            let js = "void runCode(\(id), \(payload));"
+            let js = "void runCode(\(id), \(payload), \(argvJSON), \(stdinJSON))"
             w.evaluateJavaScript(js, completionHandler: nil)
             // 超时保护
             Task {
@@ -214,7 +221,7 @@ final class PythonRunner: NSObject, ObservableObject {
           post({type:"error", text:"所有 CDN 都无法下载 Python 运行时。请开代理后重试。"});
         })();
 
-        async function runCode(id, code){
+        async function runCode(id, code, argvJson, stdinText){
           buf = [];
           let ret = "";
           if (!py) {
@@ -222,6 +229,16 @@ final class PythonRunner: NSObject, ObservableObject {
             return;
           }
           try {
+            var argv = [];
+            try { argv = JSON.parse(argvJson || "[]"); } catch (e) { argv = []; }
+            // 注入 sys.argv 和 sys.stdin，让 input() / argparse 能用
+            py.globals.set("__lumo_argv", argv);
+            py.globals.set("__lumo_stdin", stdinText || "");
+            await py.runPythonAsync(
+              "import sys, io\n" +
+              "sys.argv = ['main.py'] + [str(x) for x in __lumo_argv]\n" +
+              "sys.stdin = io.StringIO(__lumo_stdin)\n");
+
             const r = await py.runPythonAsync(code);
             if (r !== undefined && r !== null) ret = String(r);
           } catch (e) {
