@@ -232,9 +232,13 @@ enum TokenEstimate {
 struct Conversation: Identifiable, Codable, Equatable {
     var id = UUID()
     var title: String = "新对话"
+    /// 置顶（可选，兼容旧数据）
+    var pinned: Bool? = nil
     var messages: [ChatMessage] = []
     var createdAt = Date()
     var updatedAt = Date()
+
+    var isPinned: Bool { pinned ?? false }
 
     /// 首条用户消息作为标题
     var autoTitle: String {
