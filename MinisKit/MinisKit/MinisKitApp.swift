@@ -239,6 +239,9 @@ struct SettingsHubView: View {
             }
 
             Section("扩展") {
+                navRow("chart.bar.fill", .green, "用量统计", nil) {
+                    UsageView()
+                }
                 navRow("square.stack.3d.up.fill", .indigo, "批量处理", nil) {
                     BatchView()
                 }
