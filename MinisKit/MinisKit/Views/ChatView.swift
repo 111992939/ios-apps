@@ -156,27 +156,39 @@ final class ChatEngine: ObservableObject {
     private func contextWindow(_ msgs: [ChatMessage],
                                provider p: Provider,
                                key: String) async -> [ChatMessage] {
-        let limit = UserDefaults.standard.object(forKey: "pref.ctxLimit") as? Int ?? 36
-        guard msgs.count > limit else { return msgs }
+        // 上限单位是 token，默认 120k；到 80% 就开始压缩
+        let limit = UserDefaults.standard.object(forKey: "pref.ctxTokens") as? Int ?? 128_000
+        let current = TokenEstimate.of(msgs)
+        guard current > Int(Double(limit) * 0.8) else { return msgs }
 
-        let keep = 14
-        let older = Array(msgs.dropLast(keep))
-        var recent = Array(msgs.suffix(keep))
-        while let first = recent.first, first.role == .tool {
+        // 从尾部往回装，装到约上限的 1/3 为止
+        let budget = max(2_000, limit / 3)
+        var recent: [ChatMessage] = []
+        var used = 0
+        for m in msgs.reversed() {
+            let t = TokenEstimate.of([m])
+            if used + t > budget, !recent.isEmpty { break }
+            recent.insert(m, at: 0)
+            used += t
+        }
+        // 不能以 tool / assistant 开头
+        while let first = recent.first, first.role == .tool || first.role == .assistant {
             recent.removeFirst()
         }
-        guard !older.isEmpty else { return recent }
+        guard recent.count < msgs.count else { return msgs }
 
+        let older = Array(msgs.prefix(msgs.count - recent.count))
         let cacheKey = "n\(older.count)"
+
         if let cached = summaryCache[cacheKey] {
-            return [.system("【此前对话摘要】\n\(cached)")] + recent
+            return [.system("【此前对话摘要 · 约 \(current) tokens 已压缩】\n\(cached)")] + recent
         }
 
-        // 拼给压缩器看的原文
         let digest = older.compactMap { m -> String? in
             let t = m.text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return nil }
-            return (m.role == .user ? "用户：" : "助手：") + String(t.prefix(400))
+            let who = m.role == .user ? "用户" : "助手"
+            return who + "：" + String(t.prefix(400))
         }.joined(separator: "\n")
 
         var summary = ""
@@ -203,8 +215,9 @@ final class ChatEngine: ObservableObject {
         }
 
         summaryCache[cacheKey] = summary
-        return [.system("【此前对话摘要】\n\(summary)")] + recent
+        return [.system("【此前对话摘要 · 已压缩 \(older.count) 条】\n\(summary)")] + recent
     }
+
 
 
 
