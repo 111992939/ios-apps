@@ -72,6 +72,27 @@ enum ChatArchiveStore {
         return "导入 \(added) 个对话，共 \(a.conversations.reduce(0) { $0 + $1.messages.count }) 条消息"
     }
 
+    /// 单条对话导出成 Markdown
+    static func exportMarkdown(_ c: Conversation) -> URL? {
+        var out = "# \(c.title)\n\n"
+        for m in c.messages {
+            let who = m.role == .user ? "**你**" : (m.role == .tool ? "_工具_" : "**Lumo**")
+            let body = m.text.isEmpty ? "（空）" : m.text
+            out += "\(who)\n\n\(body)\n\n"
+        }
+        let f = DateFormatter()
+        f.dateFormat = "yyyyMMdd-HHmm"
+        let safe = c.title.replacingOccurrences(of: "/", with: "-")
+            .replacingOccurrences(of: ":", with: "-")
+        let u = folder.appendingPathComponent("\(safe)-\(f.string(from: Date())).md")
+        do {
+            try out.write(to: u, atomically: true, encoding: .utf8)
+            return u
+        } catch {
+            return nil
+        }
+    }
+
     /// 已有备份列表
     static func listBackups() -> [URL] {
         let items = (try? FileManager.default.contentsOfDirectory(
