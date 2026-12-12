@@ -99,7 +99,7 @@ final class PythonRunner: NSObject, ObservableObject {
     // MARK: 执行
 
     func run(_ code: String,
-             timeout: Double = 90,
+             timeout: Double = 300,
              argv: [String] = [],
              stdin: String = "") async -> String {
         guard await ensure(), let w = web else {
