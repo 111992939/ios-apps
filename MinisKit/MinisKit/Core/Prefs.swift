@@ -101,6 +101,51 @@ struct PreferencesView: View {
             }
 
             Section {
+                Picker("动态壁纸", selection: Binding(
+                    get: { LiveStyle(rawValue: wallpaper.style) ?? .none },
+                    set: { wallpaper.style = $0.rawValue }
+                )) {
+                    ForEach(LiveStyle.allCases) { s in
+                        Label(s.label, systemImage: s.icon).tag(s)
+                    }
+                }
+                .pickerStyle(.inline)
+                .labelsHidden()
+            } header: {
+                Text("动态效果")
+            } footer: {
+                Text("会持续刷新画面，比较耗电。选一个喜欢的；要静态图就用下面的壁纸。")
+            }
+
+            Section {
+                Button {
+                    FilePick.pick([.movie, .gif, .image]) { u in
+                        guard let u else { return }
+                        _ = wallpaper.setCustom(from: u)
+                    }
+                } label: {
+                    Label("导入 GIF / 视频壁纸", systemImage: "film")
+                }
+
+                if let f = wallpaper.customFile {
+                    HStack {
+                        Text(f.lastPathComponent)
+                            .font(.system(.footnote, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button("移除", role: .destructive) {
+                            wallpaper.removeCustom()
+                        }
+                        .font(.footnote)
+                    }
+                }
+            } header: {
+                Text("自定义动态壁纸")
+            } footer: {
+                Text("支持 GIF、MP4、MOV。文件会复制到 App 内，切到后台自动暂停。")
+            }
+
+            Section {
                 PhotosPicker(selection: $wallItem, matching: .images) {
                     Label(wallpaper.image == nil ? "选择壁纸" : "换一张壁纸",
                           systemImage: "photo.on.rectangle.angled")
