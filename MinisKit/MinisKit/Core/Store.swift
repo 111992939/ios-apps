@@ -133,6 +133,34 @@ final class AppState: ObservableObject {
         saveConversations()
     }
 
+    /// 把当前对话里的工具调用痕迹全部清掉，只保留纯对话。
+    /// 用于修复被孤儿 tool 消息污染、导致服务端 400 的历史。
+    func repairCurrentMessages() -> (tools: Int, calls: Int) {
+        let before = messages.count
+        var removedTools = 0
+        var clearedCalls = 0
+        var out: [ChatMessage] = []
+        for var m in messages {
+            if m.role == .tool {
+                removedTools += 1
+                continue
+            }
+            if m.role == .assistant && !m.toolCalls.isEmpty {
+                clearedCalls += m.toolCalls.count
+                m.toolCalls = []
+                if m.text.isEmpty { m.text = "（这次的工具调用已清理）" }
+            }
+            out.append(m)
+        }
+        messages = out
+        saveMessages()
+        if let i = conversations.firstIndex(where: { $0.id == currentID }) {
+            conversations[i].messages = out
+            saveConversations()
+        }
+        return (removedTools, clearedCalls)
+    }
+
     /// 从磁盘重新读对话列表（导入备份后用）
     func reloadConversations() {
         guard let d = try? Data(contentsOf: conversationsURL),
