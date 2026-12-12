@@ -1,11 +1,54 @@
 import SwiftUI
 
-struct PromptTemplate: Identifiable, Hashable {
+struct PromptTemplate: Identifiable, Hashable, Codable {
     var id: String { title }
     let icon: String
     let title: String
     let hint: String
     let text: String
+}
+
+/// 用户自定义的提示词，和内置模板合并显示
+@MainActor
+final class PromptStore: ObservableObject {
+    static let shared = PromptStore()
+    private let key = "prompts.custom.v1"
+
+    @Published var custom: [PromptTemplate] = []
+
+    init() { load() }
+
+    var all: [PromptTemplate] { PromptLibrary.all + custom }
+
+    func load() {
+        guard let d = UserDefaults.standard.data(forKey: key),
+              let v = try? JSONDecoder().decode([PromptTemplate].self, from: d)
+        else { return }
+        custom = v
+    }
+
+    func save() {
+        if let d = try? JSONEncoder().encode(custom) {
+            UserDefaults.standard.set(d, forKey: key)
+        }
+    }
+
+    func add(_ t: PromptTemplate) {
+        custom.append(t)
+        save()
+    }
+
+    func update(_ t: PromptTemplate) {
+        if let i = custom.firstIndex(where: { $0.id == t.id }) {
+            custom[i] = t
+            save()
+        }
+    }
+
+    func delete(at offsets: IndexSet) {
+        custom.remove(atOffsets: offsets)
+        save()
+    }
 }
 
 enum PromptLibrary {
@@ -42,51 +85,169 @@ struct PromptLibraryView: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var draft: String
 
+    @ObservedObject private var store = PromptStore.shared
+    @State private var editing: PromptTemplate?
+    @State private var editTitle = ""
+    @State private var editHint = ""
+    @State private var editText = ""
+    @State private var creating = false
+
     var body: some View {
         NavigationStack {
             List {
                 Section {
                     ForEach(PromptLibrary.all) { t in
-                        Button {
-                            if draft.trimmingCharacters(in: .whitespaces).isEmpty {
-                                draft = t.text
-                            } else {
-                                draft += "\n\n" + t.text
-                            }
-                            dismiss()
-                        } label: {
-                            HStack(spacing: 11) {
-                                Image(systemName: t.icon)
-                                    .font(.system(size: 15))
-                                    .foregroundStyle(.tint)
-                                    .frame(width: 24)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(t.title)
-                                        .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(.primary)
-                                    Text(t.hint)
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Image(systemName: "arrow.down.left.circle")
-                                    .foregroundStyle(.tertiary)
-                            }
-                            .padding(.vertical, 2)
-                        }
+                        cell(t)
                     }
+                } header: {
+                    Text("内置")
+                }
+
+                Section {
+                    if store.custom.isEmpty {
+                        Text("还没有自定义提示词")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                    ForEach(store.custom) { t in
+                        cell(t)
+                    }
+                    .onDelete { store.delete(at: $0) }
+                } header: {
+                    Text("我的")
                 } footer: {
-                    Text("点一条就会填进输入框，可以再改。")
+                    Text("左滑删除。删除只影响自定义的，内置模板不会动。")
                 }
             }
             .navigationTitle("提示词")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        creating = true
+                        editTitle = ""
+                        editHint = ""
+                        editText = ""
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
                 }
             }
+            .sheet(item: $editing) { t in
+                editor(for: t)
+            }
+            .sheet(isPresented: $creating) {
+                editor(for: nil)
+            }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    @ViewBuilder
+    private func cell(_ t: PromptTemplate) -> some View {
+        Button {
+            if draft.trimmingCharacters(in: .whitespaces).isEmpty {
+                draft = t.text
+            } else {
+                draft += "\n\n" + t.text
+            }
+            dismiss()
+        } label: {
+            HStack(spacing: 11) {
+                Image(systemName: t.icon)
+                    .font(.system(size: 15))
+                    .foregroundStyle(.tint)
+                    .frame(width: 24)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(t.title)
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundStyle(.primary)
+                    Text(t.hint.isEmpty ? String(t.text.prefix(30)) : t.hint)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer()
+                Image(systemName: "arrow.down.left.circle")
+                    .foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 2)
+        }
+        .swipeActions(edge: .trailing) {
+            if store.custom.contains(where: { $0.id == t.id }) {
+                Button {
+                    if let i = store.custom.firstIndex(where: { $0.id == t.id }) {
+                        store.delete(at: IndexSet(integer: i))
+                    }
+                } label: {
+                    Label("删除", systemImage: "trash")
+                }
+            }
+        }
+        .contextMenu {
+            Button {
+                editTitle = t.title
+                editHint = t.hint
+                editText = t.text
+                if store.custom.contains(where: { $0.id == t.id }) {
+                    editing = t
+                } else {
+                    creating = true
+                }
+            } label: {
+                Label(store.custom.contains(where: { $0.id == t.id }) ? "编辑" : "另存为我的",
+                      systemImage: "square.and.pencil")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func editor(for original: PromptTemplate?) -> some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("标题", text: $editTitle)
+                    TextField("一句话说明", text: $editHint)
+                }
+                Section {
+                    TextEditor(text: $editText)
+                        .font(.system(size: 13))
+                        .frame(minHeight: 160)
+                } header: {
+                    Text("内容")
+                }
+            }
+            .navigationTitle(original == nil ? "新建提示词" : "编辑提示词")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("取消") {
+                        editing = nil
+                        creating = false
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("保存") {
+                        let t = PromptTemplate(
+                            icon: original?.icon ?? "text.bubble",
+                            title: editTitle.trimmingCharacters(in: .whitespaces),
+                            hint: editHint.trimmingCharacters(in: .whitespaces),
+                            text: editText)
+                        if t.title.isEmpty || t.text.isEmpty { return }
+                        if original == nil {
+                            store.add(t)
+                        } else {
+                            store.update(t)
+                        }
+                        editing = nil
+                        creating = false
+                    }
+                    .fontWeight(.semibold)
+                }
+            }
+        }
     }
 }
