@@ -199,6 +199,34 @@ enum ModelSuggestions {
     }
 }
 
+// MARK: - Token 估算
+
+/// 粗略估算 token：中日韩字符按 1 个算，其余按 4 字符 1 个。
+/// 不追求精确，只用来决定"该不该压缩了"。
+enum TokenEstimate {
+    static func of(_ s: String) -> Int {
+        guard !s.isEmpty else { return 0 }
+        var cjk = 0
+        var other = 0
+        for u in s.unicodeScalars {
+            if u.value >= 0x2E80 { cjk += 1 } else { other += 1 }
+        }
+        return cjk + other / 4 + 1
+    }
+
+    static func of(_ msgs: [ChatMessage]) -> Int {
+        var n = 0
+        for m in msgs {
+            n += of(m.text)
+            if let r = m.reasoning { n += of(r) / 2 }
+            if let f = m.fileText { n += of(f) }
+            n += m.toolCalls.count * 25
+            n += 8
+        }
+        return n
+    }
+}
+
 // MARK: - 会话
 
 struct Conversation: Identifiable, Codable, Equatable {
