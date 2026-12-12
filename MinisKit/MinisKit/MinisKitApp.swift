@@ -239,6 +239,12 @@ struct SettingsHubView: View {
             }
 
             Section("扩展") {
+                navRow("square.stack.3d.up.fill", .indigo, "批量处理", nil) {
+                    BatchView()
+                }
+                navRow("doc.badge.gearshape", .mint, "技能", nil) {
+                    SkillsView()
+                }
                 navRow("puzzlepiece.extension.fill", .purple, "本地插件", nil) {
                     PluginsView()
                 }
