@@ -10,6 +10,10 @@ final class Wallpaper: ObservableObject {
     @Published var accent: Color = .accentColor
     @Published var isDark = false
     @Published var enabled = false
+    /// 动态壁纸：none / aurora / bubbles / stars
+    @Published var style: String = "none" {
+        didSet { UserDefaults.standard.set(style, forKey: "pref.liveStyle") }
+    }
     /// 缩放比例（0.6 - 1.6）
     @Published var scale: Double = 1.0 {
         didSet { UserDefaults.standard.set(scale, forKey: "pref.wallpaperScale") }
@@ -26,9 +30,54 @@ final class Wallpaper: ObservableObject {
     }
 
     init() {
+        style = UserDefaults.standard.string(forKey: "pref.liveStyle") ?? "none"
         scale = UserDefaults.standard.object(forKey: "pref.wallpaperScale") as? Double ?? 1.0
         dim = UserDefaults.standard.object(forKey: "pref.wallpaperDim") as? Double ?? 0.7
         load()
+    }
+
+    // MARK: 自定义动态壁纸（GIF / 视频）
+
+    private static let liveNames = ["live.gif", "live.mp4", "live.mov", "live.m4v"]
+
+    private var docs: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    }
+
+    var customFile: URL? {
+        for n in Self.liveNames {
+            let u = docs.appendingPathComponent(n)
+            if FileManager.default.fileExists(atPath: u.path) { return u }
+        }
+        return nil
+    }
+
+    /// 导入 GIF / 视频，替换掉旧的并切过去
+    @discardableResult
+    func setCustom(from src: URL) -> Bool {
+        let fm = FileManager.default
+        let ext = src.pathExtension.lowercased()
+        guard ["gif", "mp4", "mov", "m4v"].contains(ext) else { return false }
+
+        for n in Self.liveNames {
+            try? fm.removeItem(at: docs.appendingPathComponent(n))
+        }
+        let dst = docs.appendingPathComponent("live.\(ext)")
+        do {
+            try fm.copyItem(at: src, to: dst)
+            style = "custom"
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func removeCustom() {
+        let fm = FileManager.default
+        for n in Self.liveNames {
+            try? fm.removeItem(at: docs.appendingPathComponent(n))
+        }
+        if style == "custom" { style = "none" }
     }
 
     func load() {
