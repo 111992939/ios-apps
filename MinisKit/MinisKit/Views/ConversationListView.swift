@@ -15,6 +15,14 @@ struct ConversationListView: View {
     @State private var toast = ""
     @State private var query = ""
 
+    /// 选择模式下才启用多选，平时传 nil 让普通点击生效
+    private var selectionBinding: Binding<Set<UUID>?> {
+        Binding(
+            get: { selecting ? picked : nil },
+            set: { picked = $0 ?? [] }
+        )
+    }
+
     private var filtered: [Conversation] {
         let k = query.trimmingCharacters(in: .whitespaces).lowercased()
         guard !k.isEmpty else { return st.conversations }
@@ -26,9 +34,7 @@ struct ConversationListView: View {
 
     var body: some View {
         NavigationStack {
-            List(selection: selecting
-                 ? $picked
-                 : Binding<Set<UUID>?>.constant(nil)) {
+            List(selection: selectionBinding) {
                 if !selecting {
                     Section {
                         Button {
