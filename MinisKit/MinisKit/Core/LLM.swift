@@ -56,11 +56,27 @@ actor LLMService {
         guard !key.isEmpty else { throw LLMError.noKey }
 
         let messages = Self.sanitize(messages)
+        let provider = Self.applyDevOverrides(provider)
         switch provider.kind {
         case .openAI:    return try await openAI(provider, key, system, messages, tools)
         case .anthropic: return try await anthropic(provider, key, system, messages, tools)
         case .gemini:    return try await gemini(provider, key, system, messages, tools)
         }
+    }
+
+    // MARK: 开发者覆盖
+
+    /// 开发者选项里的全局温度 / 最大输出，优先级高于单个 Provider
+    static func applyDevOverrides(_ p: Provider) -> Provider {
+        let d = UserDefaults.standard
+        var out = p
+        let t = d.double(forKey: "dev.temp")
+        if d.object(forKey: "dev.temp") != nil, t >= 0 {
+            out.temperature = t
+        }
+        let m = d.integer(forKey: "dev.maxTokens")
+        if m > 0 { out.maxTokens = m }
+        return out
     }
 
     // MARK: 历史清洗
