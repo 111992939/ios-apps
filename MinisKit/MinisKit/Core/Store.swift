@@ -221,6 +221,24 @@ final class AppState: ObservableObject {
         messages = conversations.first { $0.id == id }?.messages ?? []
     }
 
+    /// 批量删除
+    func deleteConversations(_ ids: [UUID]) {
+        guard !ids.isEmpty else { return }
+        let set = Set(ids)
+        conversations.removeAll { set.contains($0.id) }
+        if conversations.isEmpty {
+            var c = Conversation()
+            c.title = "新对话"
+            conversations = [c]
+            currentID = c.id
+            messages = []
+        } else if let cur = currentID, set.contains(cur) {
+            currentID = conversations[0].id
+            messages = conversations[0].messages
+        }
+        saveConversations()
+    }
+
     func deleteConversation(_ id: UUID) {
         conversations.removeAll { $0.id == id }
         if conversations.isEmpty {
