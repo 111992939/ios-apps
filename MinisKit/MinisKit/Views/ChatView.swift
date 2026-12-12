@@ -407,6 +407,12 @@ struct ChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
+                        let r = st.repairCurrentMessages()
+                        st.append(.system("已清理 \(r.tools) 条工具消息、\(r.calls) 个工具调用，现在可以继续提问"))
+                    } label: {
+                        Label("修复历史（清掉工具残留）", systemImage: "wrench.and.screwdriver")
+                    }
+                    Button {
                         st.clearChat()
                     } label: {
                         Label("清空对话", systemImage: "trash")
