@@ -25,10 +25,17 @@ struct ConversationListView: View {
 
     private var filtered: [Conversation] {
         let k = query.trimmingCharacters(in: .whitespaces).lowercased()
-        guard !k.isEmpty else { return st.conversations }
-        return st.conversations.filter { c in
-            c.title.lowercased().contains(k)
-            || c.messages.contains { $0.text.lowercased().contains(k) }
+        var list = st.conversations
+        if !k.isEmpty {
+            list = list.filter { c in
+                c.title.lowercased().contains(k)
+                || c.messages.contains { $0.text.lowercased().contains(k) }
+            }
+        }
+        // 置顶优先，其次按更新时间
+        return list.sorted { a, b in
+            if a.isPinned != b.isPinned { return a.isPinned }
+            return a.updatedAt > b.updatedAt
         }
     }
 
@@ -179,6 +186,11 @@ struct ConversationListView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 5) {
+                    if c.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.orange)
+                    }
                     if c.id == st.currentID {
                         Circle()
                             .fill(Color.accentColor)
@@ -208,6 +220,12 @@ struct ConversationListView: View {
 
     @ViewBuilder
     private func menu(_ c: Conversation) -> some View {
+        Button {
+            st.togglePin(c.id)
+        } label: {
+            Label(c.isPinned ? "取消置顶" : "置顶",
+                  systemImage: c.isPinned ? "pin.slash" : "pin")
+        }
         Button {
             st.duplicateConversation(c.id)
         } label: {
