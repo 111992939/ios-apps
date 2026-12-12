@@ -55,11 +55,53 @@ actor LLMService {
 
         guard !key.isEmpty else { throw LLMError.noKey }
 
+        let messages = Self.sanitize(messages)
         switch provider.kind {
         case .openAI:    return try await openAI(provider, key, system, messages, tools)
         case .anthropic: return try await anthropic(provider, key, system, messages, tools)
         case .gemini:    return try await gemini(provider, key, system, messages, tools)
         }
+    }
+
+    // MARK: 历史清洗
+
+    /// 修补不完整的工具调用历史。
+    /// 服务端要求：assistant 的每个 tool_call 后面必须有对应的 tool 消息，
+    /// 否则整次请求会被 400 拒绝（比如生成中途停止、切换对话、网络中断）。
+    static func sanitize(_ input: [ChatMessage]) -> [ChatMessage] {
+        var out: [ChatMessage] = []
+        var i = 0
+
+        while i < input.count {
+            let m = input[i]
+            out.append(m)
+
+            guard m.role == .assistant, !m.toolCalls.isEmpty else {
+                i += 1
+                continue
+            }
+
+            var missing = Set(m.toolCalls.map { $0.id })
+            var j = i + 1
+            while j < input.count, input[j].role == .tool {
+                if let id = input[j].toolCallID, !id.isEmpty {
+                    missing.remove(id)
+                }
+                out.append(input[j])
+                j += 1
+            }
+
+            // 没等到结果的工具，补一条占位，保证协议完整
+            for id in missing {
+                var filler = ChatMessage(role: .tool,
+                                         text: "(该工具调用被中断，没有返回结果)")
+                filler.toolCallID = id
+                filler.toolName = m.toolCalls.first { $0.id == id }?.name
+                out.append(filler)
+            }
+            i = j
+        }
+        return out
     }
 
     // MARK: 工具 schema

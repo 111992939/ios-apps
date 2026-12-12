@@ -180,6 +180,24 @@ actor ToolRunner {
         return all
     }
 
+    // MARK: 带超时的执行
+
+    /// 包一层超时，避免某个工具（curl / 浏览器 / 子 agent）挂死导致整个对话卡住
+    func runWithTimeout(name: String, arguments: String,
+                        seconds: Double = 45) async -> String {
+        let result = await withTaskGroup(of: String?.self) { group -> String? in
+            group.addTask { await self.run(name: name, arguments: arguments) }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        return result ?? "error: 工具 \(name) 超过 \(Int(seconds)) 秒没有返回，已中断"
+    }
+
     // MARK: 分发
 
     func run(name: String, arguments: String) async -> String {

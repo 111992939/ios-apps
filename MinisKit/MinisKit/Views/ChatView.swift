@@ -237,17 +237,31 @@ final class ChatEngine: ObservableObject {
 
                 for tc in reply.toolCalls {
                     st.statusText = "执行 \(tc.name)…"
-                    let out = await ToolRunner.shared.run(
+                    let out = await ToolRunner.shared.runWithTimeout(
                         name: tc.name, arguments: tc.arguments)
                     st.append(ChatMessage(role: .tool, text: out,
                                           toolName: tc.name, toolCallID: tc.id))
                 }
             } catch {
-                st.append(.assistant("⚠️ \(error.localizedDescription)"))
+                let raw = error.localizedDescription
+                var hint = "出错了"
+                if raw.contains("400") {
+                    hint = "服务端拒绝了这次请求。大多是历史里有不完整的工具调用——已自动修补，再发一次就行。"
+                } else if raw.lowercased().contains("cancel") {
+                    hint = "已停止。"
+                } else if raw.contains("超时") || raw.contains("timeout") {
+                    hint = "等太久没响应，已中断。"
+                }
+                st.append(.assistant("⚠️ \(hint)\n\(raw)"))
                 break
             }
         }
         st.statusText = ""
+
+        // 轮次跑完但没有收尾，明确告诉用户而不是干停
+        if let last = st.messages.last, last.role == .tool {
+            st.append(.assistant("（工具轮次用完了。要我继续就说一声，或者把需求切小一点。）"))
+        }
     }
 }
 

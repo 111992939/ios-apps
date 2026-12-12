@@ -55,11 +55,43 @@ actor LLMService {
 
         guard !key.isEmpty else { throw LLMError.noKey }
 
+        let messages = Self.sanitize(messages)
         switch provider.kind {
         case .openAI:    return try await openAI(provider, key, system, messages, tools)
         case .anthropic: return try await anthropic(provider, key, system, messages, tools)
         case .gemini:    return try await gemini(provider, key, system, messages, tools)
         }
+    }
+
+    // MARK: 历史清洗
+
+    static func sanitize(_ input: [ChatMessage]) -> [ChatMessage] {
+        var out: [ChatMessage] = []
+        var i = 0
+        while i < input.count {
+            let m = input[i]
+            out.append(m)
+            guard m.role == .assistant, !m.toolCalls.isEmpty else {
+                i += 1
+                continue
+            }
+            var missing = Set(m.toolCalls.map { $0.id })
+            var j = i + 1
+            while j < input.count, input[j].role == .tool {
+                if let id = input[j].toolCallID, !id.isEmpty { missing.remove(id) }
+                out.append(input[j])
+                j += 1
+            }
+            for id in missing {
+                var filler = ChatMessage(role: .tool,
+                                         text: "(该工具调用被中断，没有返回结果)")
+                filler.toolCallID = id
+                filler.toolName = m.toolCalls.first { $0.id == id }?.name
+                out.append(filler)
+            }
+            i = j
+        }
+        return out
     }
 
     // MARK: 工具 schema
