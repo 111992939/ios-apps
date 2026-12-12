@@ -12,6 +12,15 @@ struct DeveloperView: View {
     @AppStorage("dev.systemOverride") private var systemOverride = ""
     @AppStorage("dev.showRaw")        private var showRaw = false
     @AppStorage("dev.lockWallpaper")  private var lockWallpaper = false
+    @AppStorage("dev.noMarkdown")     private var noMarkdown = false
+    @AppStorage("dev.noImage")        private var noImage = false
+    @AppStorage("dev.showCount")      private var showCount = false
+    @AppStorage("dev.noAnim")         private var noAnim = false
+    @AppStorage("dev.appearance")     private var appearance = 0
+    @AppStorage("dev.timeout")        private var timeout = 300
+    @AppStorage("dev.maxRounds")      private var maxRounds = 0
+    @AppStorage("dev.simulateError")  private var simulateError = false
+    @AppStorage("dev.logRequests")    private var logRequests = false
 
     @State private var confirmReset = false
     @State private var confirmKeychain = false
@@ -19,6 +28,65 @@ struct DeveloperView: View {
 
     var body: some View {
         List {
+            Section {
+                Toggle("禁用 Markdown 渲染", isOn: $noMarkdown)
+                Toggle("禁用图片发送", isOn: $noImage)
+                Toggle("显示每条字数", isOn: $showCount)
+                Toggle("关闭壁纸动画", isOn: $noAnim)
+                Toggle("记录完整请求", isOn: $logRequests)
+            } header: {
+                Text("渲染与网络")
+            } footer: {
+                Text("排查「看起来不对」的问题：关掉 Markdown 看原文，关掉动画测性能。")
+            }
+
+            Section {
+                Picker("强制外观", selection: $appearance) {
+                    Text("跟随系统").tag(0)
+                    Text("浅色").tag(1)
+                    Text("深色").tag(2)
+                }
+
+                HStack {
+                    Text("请求超时")
+                    Spacer()
+                    Text("\(timeout) 秒")
+                        .font(.system(.footnote, design: .monospaced))
+                        .foregroundStyle(.secondary)
+                }
+                Slider(value: Binding(
+                    get: { Double(timeout) },
+                    set: { timeout = Int($0) }
+                ), in: 30...600, step: 30)
+
+                HStack {
+                    Text("最大工具轮数")
+                    Spacer()
+                    TextField("默认 8", value: $maxRounds, format: .number)
+                        .keyboardType(.numberPad)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 70)
+                }
+            } header: {
+                Text("运行时")
+            } footer: {
+                Text("改这里会立刻生效；填 0 表示用默认值。")
+            }
+
+            Section {
+                Toggle("模拟请求失败", isOn: $simulateError)
+                Button(role: .destructive) {
+                    AppState.shared.wipeAllConversations()
+                    msg = "已清空全部对话"
+                } label: {
+                    Label("清空全部对话", systemImage: "trash")
+                }
+            } header: {
+                Text("危险")
+            } footer: {
+                Text("模拟失败用来验证错误提示；清空对话不可恢复。")
+            }
+
             Section {
                 Toggle("禁用流式输出", isOn: $noStream)
                 Toggle("禁用工具调用", isOn: $noTools)
