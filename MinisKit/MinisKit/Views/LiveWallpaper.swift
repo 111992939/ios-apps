@@ -90,15 +90,23 @@ private struct AuroraWall: View {
                      cx: Double, cy: Double, r: Double) -> some View {
         let dx = sin(t * speed * 2 * .pi) * amp
         let dy = cos(t * speed * 1.6 * 2 * .pi) * amp
+
+        let side: CGFloat = min(w, h)
+        let radius: CGFloat = side * CGFloat(r)
+        let diameter: CGFloat = radius * 2
+
+        let px: CGFloat = w * CGFloat(cx + dx)
+        let py: CGFloat = h * CGFloat(cy + dy)
+
         return Circle()
             .fill(
                 RadialGradient(
                     colors: [base.opacity(0.75), base.opacity(0.0)],
                     center: .center,
                     startRadius: 0,
-                    endRadius: min(w, h) * r))
-            .frame(width: min(w, h) * r * 2, height: min(w, h) * r * 2)
-            .position(x: w * (cx + dx), y: h * (cy + dy))
+                    endRadius: radius))
+            .frame(width: diameter, height: diameter)
+            .position(x: px, y: py)
     }
 }
 
@@ -124,6 +132,22 @@ private struct BubblesWall: View {
                opacity: 0.10 + Double((i * 13) % 30) / 130.0)
     }
 
+    private func bubbleView(_ b: Bubble, t: Double,
+                            w: CGFloat, h: CGFloat) -> some View {
+        let raw = t * b.speed + b.phase
+        let prog = raw.truncatingRemainder(dividingBy: 1.0)
+        let sway = sin(t * 0.6 + b.phase * 6) * 12
+        let px: CGFloat = w * CGFloat(b.x) + CGFloat(sway)
+        let py: CGFloat = h * CGFloat(1.15 - prog * 1.3)
+        let size: CGFloat = CGFloat(b.size)
+        let alpha: Double = b.opacity * intensity
+
+        return Circle()
+            .fill(tint.opacity(alpha))
+            .frame(width: size, height: size)
+            .position(x: px, y: py)
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 20.0)) { ctx in
             let t = ctx.date.timeIntervalSince1970
@@ -139,12 +163,7 @@ private struct BubblesWall: View {
                         startPoint: .top, endPoint: .bottom)
 
                     ForEach(Array(bubbles.enumerated()), id: \.offset) { _, b in
-                        let prog = (t * b.speed + b.phase).truncatingRemainder(dividingBy: 1.0)
-                        Circle()
-                            .fill(tint.opacity(b.opacity * intensity))
-                            .frame(width: b.size, height: b.size)
-                            .position(x: w * b.x + sin(t * 0.6 + b.phase * 6) * 12,
-                                      y: h * (1.15 - prog * 1.3))
+                        bubbleView(b, t: t, w: w, h: h)
                     }
                 }
             }
@@ -172,6 +191,19 @@ private struct StarsWall: View {
              phase: Double((i * 19) % 100) / 100.0)
     }
 
+    private func starView(_ st: Star, t: Double,
+                          w: CGFloat, h: CGFloat) -> some View {
+        let wave = abs(sin(t * 0.7 + st.phase * 6.28))
+        let tw: Double = 0.35 + 0.65 * wave
+        let alpha: Double = tw * intensity * 0.7
+        let size: CGFloat = CGFloat(st.size)
+
+        return Circle()
+            .fill(Color.white.opacity(alpha))
+            .frame(width: size, height: size)
+            .position(x: w * CGFloat(st.x), y: h * CGFloat(st.y))
+    }
+
     var body: some View {
         TimelineView(.animation(minimumInterval: 1.0 / 12.0)) { ctx in
             let t = ctx.date.timeIntervalSince1970
@@ -184,13 +216,9 @@ private struct StarsWall: View {
                         ],
                         startPoint: .top, endPoint: .bottom)
 
-                    ForEach(Array(stars.enumerated()), id: \.offset) { _, s in
-                        let tw = 0.35 + 0.65 * abs(sin(t * 0.7 + s.phase * 6.28))
-                        Circle()
-                            .fill(Color.white.opacity(tw * intensity * 0.7))
-                            .frame(width: s.size, height: s.size)
-                            .position(x: geo.size.width * s.x,
-                                      y: geo.size.height * s.y)
+                    ForEach(Array(stars.enumerated()), id: \.offset) { _, st in
+                        starView(st, t: t,
+                                 w: geo.size.width, h: geo.size.height)
                     }
                 }
             }
