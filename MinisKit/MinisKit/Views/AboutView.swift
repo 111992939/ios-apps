@@ -2,6 +2,9 @@ import SwiftUI
 
 @MainActor
 struct AboutView: View {
+    @State private var taps = 0
+    @State private var showDevHint = false
+    @AppStorage("dev.unlocked") private var devUnlocked = false
     private let qqURL = "https://qun.qq.com/universal-share/share?ac=1&authKey=GXOvd9WpMeyyfuyd7oqE78svfrPj%2BekZC1bR%2BKw%2BO5vY9bq9jZ5xSTHeVDkskL79&busi_data=eyJncm91cENvZGUiOiIxMTI0MjYwOTcxIiwidG9rZW4iOiJOdjN4WmZ6TkEreExhZzJjMVdpbFQ3MGpEZlJHb2s1aGRlanZqWUI1MXFRMDBjYmdFbEpjRkx4WFJHWWJaV2s4IiwidWluIjoiMzc5MjIzMjc5NiJ9&data=NV9ZdHsuIrVaOCttMNdzBpJW1XERBgOnZtKGNWx9eaVp6EpceCBp3s3PtdTzAemc0cc6Gc-xiQoiSDaN_75Pyw&svctype=4&tempid=h5_group_info"
 
     private let repoURL = "https://github.com/111992939/ios-apps"
@@ -22,6 +25,16 @@ struct AboutView: View {
                                    as? String ?? "1.0"))
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 4)
+                        .contentShape(Rectangle())
+                        .onTapGesture {
+                            taps += 1
+                            if taps >= 7 && !devUnlocked {
+                                devUnlocked = true
+                                showDevHint = true
+                            }
+                        }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
@@ -74,6 +87,27 @@ struct AboutView: View {
                     }
                 }
 
+                if devUnlocked {
+                    NavigationLink {
+                        DeveloperView()
+                    } label: {
+                        HStack(spacing: 11) {
+                            Image(systemName: "hammer.fill")
+                                .foregroundStyle(.white)
+                                .frame(width: 28, height: 28)
+                                .background(Color.red,
+                                            in: RoundedRectangle(cornerRadius: 7))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text("开发者选项")
+                                    .foregroundStyle(.primary)
+                                Text("高风险 · 谨慎使用")
+                                    .font(.caption2)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+
                 NavigationLink {
                     LicenseView()
                 } label: {
@@ -100,6 +134,11 @@ struct AboutView: View {
         }
         .navigationTitle("关于")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("开发者选项已开启", isPresented: $showDevHint) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("列表里出现了「开发者选项」。里面的开关会影响模型行为，出问题先来这里关掉。")
+        }
     }
 
     private func row(_ k: String, _ v: String) -> some View {
