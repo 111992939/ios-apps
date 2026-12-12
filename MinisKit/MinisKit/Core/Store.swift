@@ -143,6 +143,31 @@ final class AppState: ObservableObject {
         saveConversations()
     }
 
+    /// 复制指定对话为新对话，内容完全一致
+    @discardableResult
+    func duplicateConversation(_ id: UUID, activate: Bool = false) -> UUID? {
+        saveCurrentMessages()
+        guard let src = conversations.first(where: { $0.id == id }) else { return nil }
+        var c = Conversation()
+        let base = src.title.trimmingCharacters(in: .whitespaces).isEmpty
+            ? "对话" : src.title
+        c.title = base + " · 分支"
+        c.messages = src.messages
+        conversations.insert(c, at: 0)
+        if activate {
+            currentID = c.id
+            messages = c.messages
+        }
+        saveConversations()
+        return c.id
+    }
+
+    /// 复制当前对话并切过去
+    @discardableResult
+    func branchConversation() -> UUID? {
+        duplicateConversation(currentID, activate: true)
+    }
+
     func switchTo(_ id: UUID) {
         guard id != currentID else { return }
         saveCurrentMessages()

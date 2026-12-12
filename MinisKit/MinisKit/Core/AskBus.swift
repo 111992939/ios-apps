@@ -96,7 +96,7 @@ struct AskCard: View {
                 }
 
                 if q.allowOther {
-                    if showOther {
+                    if showOther || q.options.isEmpty {
                         HStack {
                             TextField("其它…", text: $other)
                                 .textFieldStyle(.roundedBorder)
@@ -151,7 +151,7 @@ extension ToolRunner {
         name: "ask_user",
         description: """
         当需要用户做决定、确认风险操作、或在几个方案中挑选时，用这个工具向用户提问。\
-        会弹出选择卡，用户点完你才继续。options 用 | 分隔，2–4 个，按推荐顺序排。
+        会弹出选择卡，用户点完你才继续。options 用 | 分隔，2–4 个，按推荐顺序排；没有合适选项就留空，用户会直接打字回答。
         """,
         parameters: [
             "question": ["type": "string", "description": "要问的问题，一句话说清"],

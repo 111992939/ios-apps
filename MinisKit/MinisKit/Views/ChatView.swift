@@ -13,20 +13,25 @@ final class ChatEngine: ObservableObject {
     static let systemPrompt = """
     你是 Lumo，运行在 iPhone 上的 AI 助手。
 
-    工具：写文件(fs_write) 读文件(fs_read) 列目录(fs_list) 命令(console_exec) \
-    Python(python_exec) JS(js_eval) 联网(http_request/web_read/browser_*) \
-    DeepSeek 余额(deepseek_balance) 日历提醒通知(calendar_*/reminder_*/notify) \
-    OCR(ocr) 定位(location) 子 agent(spawn_subagent) 提问(ask_user) 装包(install_app)
+    工具：写文件(fs_write) 改文件(fs_edit) 搜文件(fs_search) 读文件(fs_read) 列目录(fs_list) \
+    命令(console_exec) Python(python_exec) JS(js_eval) \
+    联网搜索(web_search) 抓正文(web_read) 原始请求(http_request) 浏览器(browser_*) \
+    日历提醒通知(calendar_*/reminder_*/notify) OCR(ocr) 定位(location) \
+    记忆(memory_*) 技能(skill_*) 子 agent(spawn_subagent) 提问(ask_user) 装包(install_app)
 
     要点：
-    1. 网页用 fs_write 写完整 HTML 到 work/，再用 open_url 预览。
-    2. 并行任务直接派 spawn_subagent，别问用户要不要派。
-    3. 需要用户决定时用 ask_user 给选项，别自己猜。
-    4. Python 是 Pyodide，只用标准库；sh 只支持顺序命令和变量，复杂逻辑用 Python。
-    5. 只做一次性计算或测试时，直接内联传给 python_exec / js_eval，\
+    1. 找东西先 fs_search 定位，再 fs_read 读那几行；不要整个目录乱读。
+    2. 改局部内容用 fs_edit（old→new），只有整篇重写才用 fs_write。
+    3. 需要最新信息或不知道网址时先 web_search，拿到链接再 web_read 读正文。
+    4. 网页用 fs_write 写完整 HTML 到 work/，再用 open_url 预览。
+    5. 并行任务直接派 spawn_subagent，别问用户要不要派。
+    6. 需要用户在几个方案里挑、或要动有风险的东西时，用 ask_user 给 2–4 个选项，别自己猜；\
+    用户选完就照做，不要再确认一遍。
+    7. Python 是 Pyodide，只用标准库；sh 只支持顺序命令和变量，复杂逻辑用 Python。
+    8. 只做一次性计算或测试时，直接内联传给 python_exec / js_eval，\
        不要先写文件再运行。写出来的临时脚本用完用 console_exec 删掉（rm xxx.py）。
-    6. 只有用户明确要"保存文件/做个程序/写个网页"时才往 work/ 落盘。
-    7. 回答简洁，中文优先，不假装执行没调用的工具。
+    9. 只有用户明确要"保存文件/做个程序/写个网页"时才往 work/ 落盘。
+    10. 回答简洁，中文优先，不假装执行没调用的工具。做完说清楚改了什么。
     """
 
     func send(_ st: AppState,
@@ -68,6 +73,57 @@ final class ChatEngine: ObservableObject {
     }
 
     /// 供手表等外部来源调用：直接跑一轮
+    /// 重新生成最后一条回复
+    func regenerate(_ st: AppState) {
+        guard !running else { return }
+        guard let p = st.current, !st.apiKey(for: p).isEmpty else {
+            st.append(.assistant("还没有可用模型或 API Key"))
+            return
+        }
+        guard let lastUser = st.messages.lastIndex(where: { $0.role == .user })
+        else { return }
+
+        if lastUser + 1 < st.messages.count {
+            st.messages.removeSubrange((lastUser + 1)..<st.messages.count)
+        }
+        st.busy = true
+        running = true
+        cancelled = false
+        task = Task {
+            await loop(st, provider: p)
+            st.busy = false
+            running = false
+            task = nil
+        }
+    }
+
+    /// 编辑某条用户消息，并从这条往后重新生成
+    func editAndResend(_ st: AppState, id: UUID, text: String) {
+        guard !running else { return }
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty else { return }
+        guard let p = st.current, !st.apiKey(for: p).isEmpty else {
+            st.append(.assistant("还没有可用模型或 API Key"))
+            return
+        }
+        guard let idx = st.messages.firstIndex(where: { $0.id == id })
+        else { return }
+
+        st.messages[idx].text = t
+        if idx + 1 < st.messages.count {
+            st.messages.removeSubrange((idx + 1)..<st.messages.count)
+        }
+        st.busy = true
+        running = true
+        cancelled = false
+        task = Task {
+            await loop(st, provider: p)
+            st.busy = false
+            running = false
+            task = nil
+        }
+    }
+
     func runExternal(_ st: AppState, provider p: Provider) async {
         cancelled = false
         await loop(st, provider: p)
@@ -179,6 +235,8 @@ struct ChatView: View {
     @State private var showWorkFiles = false
     @State private var showParams = false
     @State private var showConversations = false
+    @State private var editingMsg: ChatMessage?
+    @State private var editText = ""
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -197,6 +255,31 @@ struct ChatView: View {
                                     } label: {
                                         Label("复制这条", systemImage: "doc.on.doc")
                                     }
+                                }
+
+                                if m.role == .user {
+                                    Button {
+                                        editingMsg = m
+                                        editText = m.text
+                                    } label: {
+                                        Label("编辑文本", systemImage: "pencil")
+                                    }
+                                }
+
+                                if m.role == .assistant {
+                                    Button {
+                                        engine.regenerate(st)
+                                    } label: {
+                                        Label("重新生成", systemImage: "arrow.clockwise")
+                                    }
+                                }
+
+                                Divider()
+
+                                Button {
+                                    st.branchConversation()
+                                } label: {
+                                    Label("分支对话", systemImage: "arrow.triangle.branch")
                                 }
                             }
                     }
@@ -329,6 +412,26 @@ struct ChatView: View {
                 .navigationTitle("\(ToolRunner.specs.count) 个工具")
                 .navigationBarTitleDisplayMode(.inline)
             }
+        }
+        .alert("编辑这条消息", isPresented: Binding(
+            get: { editingMsg != nil },
+            set: { if !$0 { editingMsg = nil } }
+        )) {
+            TextField("内容", text: $editText, axis: .vertical)
+            Button("取消", role: .cancel) { editingMsg = nil }
+            Button("重新发送") {
+                if let m = editingMsg {
+                    engine.editAndResend(st, id: m.id, text: editText)
+                }
+                editingMsg = nil
+            }
+        } message: {
+            Text("修改后，从这条开始重新生成")
+        }
+        .onChange(of: st.messages.count) { _, _ in
+            // 每条新消息落地一次，避免退出后对话丢失
+            st.saveCurrentMessages()
+            st.saveConversations()
         }
     }
 

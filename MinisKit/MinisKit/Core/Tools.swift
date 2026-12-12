@@ -34,6 +34,24 @@ actor ToolRunner {
                  parameters: ["path": ["type": "string", "description": "相对路径"],
                               "content": ["type": "string", "description": "文件内容"]],
                  required: ["path", "content"]),
+        ToolSpec(name: "fs_search",
+                 description: "在工作区文件里搜索关键词，返回「文件:行号: 内容」。找代码、配置、日志时先用它定位，不要整个目录乱读。",
+                 parameters: ["keyword": ["type": "string", "description": "要搜的文字"],
+                              "path": ["type": "string", "description": "起始目录，默认 /"],
+                              "max_hits": ["type": "integer", "description": "最多返回多少条，默认 40"]],
+                 required: ["keyword"]),
+        ToolSpec(name: "fs_edit",
+                 description: "把文件里的一段文本精确替换成另一段。改局部内容时用它，比 fs_write 重写整个文件安全（不会丢其它部分）。",
+                 parameters: ["path": ["type": "string"],
+                              "old": ["type": "string", "description": "要替换的原文本，必须完全一致"],
+                              "new": ["type": "string", "description": "替换成什么，留空表示删除"],
+                              "all": ["type": "boolean", "description": "true 替换全部，默认只替换第一处"]],
+                 required: ["path", "old", "new"]),
+        ToolSpec(name: "web_search",
+                 description: "联网搜索，返回若干条「标题 / 链接 / 摘要」。需要最新信息、或不知道具体网址时先用它，再用 web_read 读正文。",
+                 parameters: ["query": ["type": "string", "description": "搜索词"],
+                              "limit": ["type": "integer", "description": "返回条数，默认 6"]],
+                 required: ["query"]),
         ToolSpec(name: "http_request",
                  description: "发起 HTTP 请求，返回状态码、响应头和正文（超过 20KB 截断）。",
                  parameters: ["url": ["type": "string"],
@@ -180,6 +198,24 @@ actor ToolRunner {
                   let c = args["content"] as? String else { return "error: 缺少参数" }
             return write(p, c)
 
+        case "fs_search":
+            guard let k = args["keyword"] as? String, !k.isEmpty
+            else { return "error: 缺少 keyword" }
+            return search(k,
+                          path: args["path"] as? String ?? "/",
+                          maxHits: args["max_hits"] as? Int ?? 40)
+
+        case "fs_edit":
+            guard let p = args["path"] as? String,
+                  let old = args["old"] as? String,
+                  let new = args["new"] as? String else { return "error: 缺少参数" }
+            return edit(p, old: old, new: new,
+                        all: args["all"] as? Bool ?? false)
+
+        case "web_search":
+            return await webSearch(args["query"] as? String ?? "",
+                                   limit: args["limit"] as? Int ?? 6)
+
         case "http_request":
             return await http(args)
 
@@ -324,13 +360,11 @@ actor ToolRunner {
                 .map { $0.trimmingCharacters(in: .whitespaces) }
                 .filter { !$0.isEmpty }
             let multi = args["multi"] as? Bool ?? false
-            guard !opts.isEmpty else {
-                return "error: 至少要给一个选项"
-            }
+            // options 留空 = 开放式提问，用户直接打字回答
             return await AskBus.shared.ask(AskBus.Question(
                 prompt: q,
                 options: Array(opts.prefix(4)),
-                multiSelect: multi,
+                multiSelect: multi && !opts.isEmpty,
                 allowOther: true))
 
         case "install_app":
@@ -423,6 +457,144 @@ actor ToolRunner {
         } catch {
             return "error: \(error.localizedDescription)"
         }
+    }
+
+    /// 在文件树里搜关键词
+    func search(_ keyword: String, path: String, maxHits: Int) -> String {
+        let root = resolve(path)
+        let fm = FileManager.default
+        var isDir: ObjCBool = false
+        guard fm.fileExists(atPath: root.path, isDirectory: &isDir) else {
+            return "error: 路径不存在 \(path)"
+        }
+
+        var hits: [String] = []
+        let limit = max(1, min(maxHits, 200))
+
+        func scan(_ u: URL, rel: String) {
+            guard hits.count < limit else { return }
+            var fdir: ObjCBool = false
+            guard fm.fileExists(atPath: u.path, isDirectory: &fdir) else { return }
+            if fdir.boolValue {
+                let items = (try? fm.contentsOfDirectory(
+                    at: u, includingPropertiesForKeys: nil,
+                    options: [.skipsHiddenFiles])) ?? []
+                for i in items.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
+                    scan(i, rel: rel.isEmpty ? i.lastPathComponent
+                                             : rel + "/" + i.lastPathComponent)
+                    if hits.count >= limit { return }
+                }
+                return
+            }
+            guard let size = (try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize,
+                  size > 0, size < 2_000_000,
+                  let text = try? String(contentsOf: u, encoding: .utf8) else { return }
+            for (i, line) in text.components(separatedBy: "\n").enumerated() {
+                if line.localizedCaseInsensitiveContains(keyword) {
+                    let trimmed = line.trimmingCharacters(in: .whitespaces)
+                    hits.append("\(rel):\(i + 1): \(trimmed.prefix(160))")
+                    if hits.count >= limit { return }
+                }
+            }
+        }
+
+        scan(root, rel: "")
+        if hits.isEmpty { return "没有匹配「\(keyword)」" }
+        return "\(hits.count) 条匹配：\n" + hits.joined(separator: "\n")
+    }
+
+    /// 精确替换文件内容
+    func edit(_ path: String, old: String, new: String, all: Bool) -> String {
+        let u = resolve(path)
+        guard var text = try? String(contentsOf: u, encoding: .utf8) else {
+            return "error: 读不到 \(path)"
+        }
+        guard !old.isEmpty else { return "error: old 不能为空" }
+
+        let total = text.components(separatedBy: old).count - 1
+        guard total > 0 else {
+            return "error: 没找到要替换的文本（要完全一致，包括空格和换行）"
+        }
+
+        if all {
+            text = text.replacingOccurrences(of: old, with: new)
+        } else if let r = text.range(of: old) {
+            text.replaceSubrange(r, with: new)
+        }
+
+        do {
+            try text.write(to: u, atomically: true, encoding: .utf8)
+            return "已替换 \(all ? total : 1) 处，文件现在 \(text.count) 字符"
+        } catch {
+            return "error: \(error.localizedDescription)"
+        }
+    }
+
+    /// 联网搜索（Bing 移动版页面解析）
+    func webSearch(_ query: String, limit: Int) async -> String {
+        let q = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return "error: 缺少 query" }
+        let n = max(1, min(limit, 10))
+        let enc = q.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? q
+
+        let hosts = ["https://cn.bing.com", "https://www.bing.com"]
+        var html = ""
+        for h in hosts {
+            guard let u = URL(string: "\(h)/search?q=\(enc)&count=\(n * 2)") else { continue }
+            var req = URLRequest(url: u)
+            req.timeoutInterval = 25
+            req.setValue(
+                "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+                forHTTPHeaderField: "User-Agent")
+            req.setValue("zh-CN,zh;q=0.9", forHTTPHeaderField: "Accept-Language")
+            if let (d, _) = try? await URLSession.shared.data(for: req),
+               let s = String(data: d, encoding: .utf8), !s.isEmpty {
+                html = s
+                break
+            }
+        }
+        guard !html.isEmpty else { return "error: 搜索请求失败，检查网络" }
+
+        guard let re = try? NSRegularExpression(
+            pattern: #"<h2>\s*<a[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>"#,
+            options: [.dotMatchesLineSeparators]) else {
+            return "error: 解析器初始化失败"
+        }
+
+        let ns = html as NSString
+        let matches = re.matches(in: html, range: NSRange(location: 0, length: ns.length))
+        guard !matches.isEmpty else { return "没有搜到结果（页面结构可能变了）" }
+
+        var out: [String] = []
+        for m in matches.prefix(n) {
+            let link = ns.substring(with: m.range(at: 1))
+            let title = Self.plain(ns.substring(with: m.range(at: 2)))
+            // 摘要：本条之后 1200 字符内第一个 <p>
+            var snippet = ""
+            let tailStart = m.range.location + m.range.length
+            let tailLen = min(1200, ns.length - tailStart)
+            if tailLen > 0 {
+                let tail = ns.substring(with: NSRange(location: tailStart, length: tailLen))
+                if let pr = tail.range(of: "<p"),
+                   let pe = tail.range(of: "</p>", range: pr.upperBound..<tail.endIndex) {
+                    snippet = Self.plain(String(tail[pr.upperBound..<pe.lowerBound]))
+                }
+            }
+            var item = "· \(title)\n  \(link)"
+            if !snippet.isEmpty { item += "\n  \(snippet.prefix(180))" }
+            out.append(item)
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// 去掉 HTML 标签与常见实体
+    nonisolated static func plain(_ s: String) -> String {
+        var t = s.replacingOccurrences(of: "<[^>]+>", with: "",
+                                       options: .regularExpression)
+        let map = ["&amp;": "&", "&lt;": "<", "&gt;": ">", "&quot;": "\"",
+                   "&#39;": "'", "&nbsp;": " ", "&#x27;": "'", "&hellip;": "…"]
+        for (k, v) in map { t = t.replacingOccurrences(of: k, with: v) }
+        return t.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     // MARK: HTTP

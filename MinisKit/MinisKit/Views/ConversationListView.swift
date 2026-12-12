@@ -100,6 +100,11 @@ struct ConversationListView: View {
         }
         .contextMenu {
             Button {
+                st.duplicateConversation(c.id)
+            } label: {
+                Label("复制为新对话", systemImage: "arrow.triangle.branch")
+            }
+            Button {
                 newName = c.title
                 renaming = c
             } label: {
