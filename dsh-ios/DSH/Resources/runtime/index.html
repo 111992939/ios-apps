@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>DSH Runtime</title>
+<style>
+  :root{color-scheme:dark}
+  *{box-sizing:border-box}
+  body{margin:0;background:#0b0d10;color:#d7dbe0;
+       font:13px -apple-system,BlinkMacSystemFont,sans-serif}
+  #bar{position:sticky;top:0;display:flex;align-items:center;gap:8px;
+       padding:10px 12px;background:#12151a;border-bottom:1px solid #1e232b;
+       font-size:12px}
+  #dot{width:7px;height:7px;border-radius:50%;background:#f59e0b}
+  #dot.ok{background:#4ade80}
+  #dot.bad{background:#f87171}
+  #log{padding:12px;font-family:ui-monospace,Menlo,monospace;
+       font-size:11.5px;line-height:1.65;white-space:pre-wrap;word-break:break-word}
+  .ok{color:#4ade80}.bad{color:#f87171}.dim{color:#6b7280}
+  #stage{padding:12px}
+  #stage:empty{display:none}
+  .card{background:#12151a;border:1px solid #1e232b;border-radius:10px;padding:12px}
+</style>
+</head>
+<body>
+<div id="bar"><span id="dot"></span><span id="state">正在准备运行时…</span></div>
+<div id="stage"></div>
+<pre id="log"></pre>
+
+<script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@18.3.1",
+    "react-dom": "https://esm.sh/react-dom@18.3.1",
+    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
+    "@deepseek-ai/dsh-client-ui-primitives": "https://esm.sh/@deepseek-ai/dsh-client-ui-primitives@0.0.1-rc.1?bundle"
+  }
+}
+</script>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+const stage = $('stage');
+const dot = $('dot');
+const stateEl = $('state');
+
+const log = (s, cls) => {
+  const span = document.createElement('span');
+  if (cls) span.className = cls;
+  span.textContent = s + '\n';
+  logEl.appendChild(span);
+  window.scrollTo(0, document.body.scrollHeight);
+};
+const post = (o) => {
+  try { window.webkit.messageHandlers.dsh.postMessage(o); } catch (e) {}
+};
+
+let reg = null;
+window.__ModuleLoader__ = { load: (m) => { reg = m; } };
+
+const deps = {};
+
+window.DSH = {
+  ready: false,
+
+  async init() {
+    try {
+      deps.react = await import('react');
+      deps['react-dom'] = await import('react-dom');
+      deps['@deepseek-ai/dsh-client-ui-primitives'] =
+        await import('@deepseek-ai/dsh-client-ui-primitives');
+      this.ready = true;
+      dot.className = 'ok';
+      stateEl.textContent = '运行时就绪';
+      log('✓ react ' + (deps.react.version || ''), 'ok');
+      log('✓ primitives 导出 ' +
+          Object.keys(deps['@deepseek-ai/dsh-client-ui-primitives']).length + ' 项', 'ok');
+      post({ type: 'ready' });
+      return true;
+    } catch (e) {
+      dot.className = 'bad';
+      stateEl.textContent = '运行时加载失败';
+      log('✗ 依赖加载失败: ' + e.message, 'bad');
+      post({ type: 'error', text: e.message });
+      return false;
+    }
+  },
+
+  /// 加载一个插件的 client.js，返回 JSON 字符串
+  load(id, src) {
+    reg = null;
+    try {
+      (0, eval)(src);
+    } catch (e) {
+      log('✗ ' + id + ' 语法错误: ' + e.message, 'bad');
+      return JSON.stringify({ ok: false, error: 'eval: ' + e.message });
+    }
+    if (!reg) {
+      return JSON.stringify({ ok: false, error: '没有调用 __ModuleLoader__.load' });
+    }
+
+    const requireShim = (n) => {
+      if (deps[n]) return deps[n];
+      log('  ⚠ 缺依赖 ' + n, 'dim');
+      return {};
+    };
+
+    try {
+      const out = reg.factory(requireShim) || {};
+      const keys = Object.keys(out);
+      log('✓ ' + (reg.id || id) + ' 已加载 · 导出 ' + keys.join(', '), 'ok');
+      stateEl.textContent = reg.id || id;
+      return JSON.stringify({ ok: true, id: reg.id || id, exports: keys });
+    } catch (e) {
+      log('✗ factory 失败: ' + e.message, 'bad');
+      log(String(e.stack || '').split('\n').slice(0, 3).join('\n'), 'dim');
+      return JSON.stringify({ ok: false, error: e.message });
+    }
+  },
+
+  /// 尝试把插件的默认导出渲染成组件
+  render(componentName) {
+    try {
+      if (!reg) return 'no plugin';
+      const out = reg.factory((n) => deps[n] || {});
+      const Comp = out[componentName] || out.default;
+      if (typeof Comp !== 'function') return 'no component: ' + componentName;
+      const React = deps.react;
+      const { createRoot } = deps['react-dom'].default
+        ? deps['react-dom']
+        : { createRoot: null };
+      const mount = document.createElement('div');
+      mount.className = 'card';
+      stage.appendChild(mount);
+      const root = deps['react-dom'].createRoot
+        ? deps['react-dom'].createRoot(mount)
+        : null;
+      if (!root) return 'react-dom 不支持 createRoot';
+      root.render(React.createElement(Comp, {}));
+      return 'rendered';
+    } catch (e) {
+      log('✗ 渲染失败: ' + e.message, 'bad');
+      return 'error: ' + e.message;
+    }
+  },
+
+  clear() {
+    stage.innerHTML = '';
+    logEl.innerHTML = '';
+  }
+};
+
+window.DSH.init();
+</script>
+</body>
+</html>

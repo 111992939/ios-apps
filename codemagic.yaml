@@ -58,3 +58,63 @@ workflows:
 
     artifacts:
       - out/MinisKit-unsigned.ipa
+
+  dsh-unsigned:
+    name: Build DSH iOS (unsigned IPA)
+    instance_type: mac_mini_m2
+    max_build_duration: 40
+    environment:
+      xcode: latest
+      vars:
+        SCHEME: DSH
+    cache:
+      cache_paths:
+        - ~/Library/Caches/Homebrew
+    scripts:
+      - name: Show toolchain
+        script: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install XcodeGen
+        script: |
+          brew install xcodegen || true
+          xcodegen --version
+
+      - name: Generate Xcode project
+        script: |
+          cd dsh-ios
+          xcodegen generate
+          ls -la
+
+      - name: Build (unsigned)
+        script: |
+          set -o pipefail
+          cd dsh-ios
+          xcodebuild \
+            -project DSHiOS.xcodeproj \
+            -scheme "$SCHEME" \
+            -sdk iphoneos \
+            -configuration Release \
+            -derivedDataPath "$CM_BUILD_DIR/dd" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package IPA
+        script: |
+          set -e
+          APP=$(find "$CM_BUILD_DIR/dd/Build/Products/Release-iphoneos" -maxdepth 1 -name "*.app" | head -1)
+          echo "APP=$APP"
+          test -n "$APP"
+          rm -rf "$CM_BUILD_DIR/out"
+          mkdir -p "$CM_BUILD_DIR/out/Payload"
+          cp -R "$APP" "$CM_BUILD_DIR/out/Payload/"
+          cd "$CM_BUILD_DIR/out"
+          zip -qry DSH-unsigned.ipa Payload
+          ls -lh DSH-unsigned.ipa
+
+    artifacts:
+      - out/DSH-unsigned.ipa
