@@ -33,6 +33,7 @@ struct RunSheet: View {
                             Text(output.isEmpty ? "点右下角「运行」开始" : output)
                                 .font(.system(size: 12, design: .monospaced))
                                 .lineSpacing(3)
+                                .foregroundStyle(Color(red: 0.84, green: 0.88, blue: 0.92))
                                 .textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.horizontal, 16)
