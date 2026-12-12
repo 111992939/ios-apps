@@ -48,6 +48,11 @@ final class ChatEngine: ObservableObject {
             st.append(.assistant("还没有模型。点左上角 ⚙️ → 模型与密钥 添加一个。"))
             return
         }
+
+        if UserDefaults.standard.bool(forKey: "dev.simulateError") {
+            st.append(.assistant("⚠️ 开发者选项：模拟请求失败"))
+            return
+        }
         if st.apiKey(for: p).isEmpty {
             st.append(.assistant("「\(p.name)」还没有 API Key。点左上角 ⚙️ → 模型与密钥 填入后重试。"))
             return
@@ -234,6 +239,9 @@ final class ChatEngine: ObservableObject {
         let dev = UserDefaults.standard
         var maxRounds = dev.object(forKey: "pref.maxRounds") as? Int ?? 8
         if dev.bool(forKey: "dev.singleRound") { maxRounds = 1 }
+        if let custom = dev.object(forKey: "dev.maxRounds") as? Int, custom > 0 {
+            maxRounds = custom
+        }
 
         let devSys = dev.string(forKey: "dev.systemOverride") ?? ""
         let sysPrompt = devSys.isEmpty ? Self.systemPrompt : devSys
@@ -377,7 +385,10 @@ struct ChatView: View {
                         MessageRow(
                             msg: m,
                             onRetry: { _ in engine.regenerate(st) },
-                            onQuote: { q in quoted = q }
+                            onQuote: { q in quoted = q },
+                            rowTextColor: primaryText,
+                            rowSubColor: secondaryText,
+                            onDark: onDark
                         )
                         .id(m.id)
                             .contextMenu {
@@ -440,7 +451,9 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background {
-                if wallpaper.style == "custom", let u = wallpaper.customFile {
+                if UserDefaults.standard.bool(forKey: "dev.noAnim") {
+                    Color(red: 0.05, green: 0.06, blue: 0.09).ignoresSafeArea()
+                } else if wallpaper.style == "custom", let u = wallpaper.customFile {
                     MediaWallpaper(url: u, dim: wallpaper.dim)
                 } else if wallpaper.style != "none",
                    let st0 = LiveStyle(rawValue: wallpaper.style) {
@@ -661,6 +674,17 @@ struct ChatView: View {
     }
 
     // MARK: 输入栏
+
+    /// 背景是深色时要换成浅色文字，否则看不清
+    private var onDark: Bool {
+        if wallpaper.style == "custom" { return true }
+        if wallpaper.style != "none" { return true }
+        if wallpaper.image != nil { return wallpaper.isDark }
+        return false
+    }
+
+    private var primaryText: Color { onDark ? Color(white: 0.95) : .primary }
+    private var secondaryText: Color { onDark ? Color(white: 0.72) : .secondary }
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -1094,6 +1118,12 @@ struct MessageRow: View {
     let msg: ChatMessage
     var onRetry: ((ChatMessage) -> Void)? = nil
     var onQuote: ((ChatMessage) -> Void)? = nil
+    /// 外层根据壁纸决定的文字颜色
+    var rowTextColor: Color = .primary
+    var rowSubColor: Color = .secondary
+    var onDark: Bool = false
+    @State private var expanded = false
+    @State private var speaking = false
 
     var body: some View {
         switch msg.role {
@@ -1140,11 +1170,42 @@ struct MessageRow: View {
 
                 VStack(alignment: .leading, spacing: 6) {
                 if let r = msg.reasoning, !r.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    ReasoningBubble(text: r)
+                    ReasoningBubble(text: r,
+                                    textColor: rowSubColor,
+                                    onDark: onDark)
                 }
                 if !msg.text.isEmpty {
-                    MarkdownView(text: msg.text, fontSize: font)
-                        .textSelection(.enabled)
+                    let long = msg.text.count > 1500
+                    let shown = (long && !expanded)
+                        ? String(msg.text.prefix(1500)) + "\n\n…"
+                        : msg.text
+
+                    if UserDefaults.standard.bool(forKey: "dev.noMarkdown") {
+                        Text(shown)
+                            .font(.system(size: font))
+                            .foregroundStyle(rowTextColor)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        MarkdownView(text: shown, fontSize: font,
+                                     textColor: rowTextColor)
+                            .textSelection(.enabled)
+                    }
+
+                    if long && !expanded {
+                        Button {
+                            expanded = true
+                        } label: {
+                            HStack(spacing: 3) {
+                                Text("展开全文（共 \(msg.text.count) 字）")
+                                    .font(.system(size: 12))
+                                Image(systemName: "chevron.down")
+                                    .font(.system(size: 9))
+                            }
+                            .foregroundStyle(.tint)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
                 ForEach(msg.toolCalls) { tc in
                     HStack(spacing: 5) {
@@ -1173,6 +1234,29 @@ struct MessageRow: View {
                             onQuote?(msg)
                         } label: {
                             Image(systemName: "quote.bubble")
+                        }
+                        Button {
+                            if speaking {
+                                Speech.shared.stop()
+                                speaking = false
+                            } else {
+                                Speech.shared.say(msg.text)
+                                speaking = true
+                                DispatchQueue.main.asyncAfter(
+                                    deadline: .now() + 3) { speaking = false }
+                            }
+                        } label: {
+                            Image(systemName: speaking ? "speaker.wave.3.fill"
+                                                       : "speaker.wave.2")
+                        }
+                        Button {
+                            let md = "# 回复\n\n" + msg.text
+                            let u = FileManager.default.temporaryDirectory
+                                .appendingPathComponent("reply-\(Int(Date().timeIntervalSince1970)).md")
+                            try? md.write(to: u, atomically: true, encoding: .utf8)
+                            ShareBus.shared.share(u)
+                        } label: {
+                            Image(systemName: "square.and.arrow.up")
                         }
                         Spacer()
                     }
@@ -1206,11 +1290,12 @@ struct MessageRow: View {
                             .font(.system(size: 10))
                             .foregroundStyle(.tertiary)
                     }
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(rowSubColor)
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 7)
-                .background(Color(.secondarySystemBackground),
+                .background(onDark ? Color.white.opacity(0.10)
+                                   : Color(.secondarySystemBackground),
                             in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
 
@@ -1225,6 +1310,8 @@ struct MessageRow: View {
 /// 模型的思考内容，默认折叠，点开看全文
 struct ReasoningBubble: View {
     let text: String
+    var textColor: Color = .secondary
+    var onDark: Bool = false
     @State private var open = false
 
     var body: some View {
@@ -1240,14 +1327,14 @@ struct ReasoningBubble: View {
                     Image(systemName: open ? "chevron.up" : "chevron.down")
                         .font(.system(size: 8))
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(textColor)
             }
             .buttonStyle(.plain)
 
             if open {
                 Text(text)
                     .font(.system(size: 11.5, design: .monospaced))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(textColor)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 10)
