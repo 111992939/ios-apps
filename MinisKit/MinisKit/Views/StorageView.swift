@@ -35,6 +35,16 @@ struct StorageView: View {
     var body: some View {
         Form {
             Section {
+                Button(role: .destructive) {
+                    resetWorkspace()
+                } label: {
+                    Label("重置工作区", systemImage: "arrow.counterclockwise.circle")
+                }
+            } footer: {
+                Text("删掉 work/ 里的全部文件并重建目录。工作区出现读不出的坏文件（os error 31）时用它。")
+            }
+
+            Section {
                 ForEach(items, id: \.id) { item in
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
@@ -119,6 +129,15 @@ struct StorageView: View {
         if bytes < 1024 { return "\(bytes) B" }
         if bytes < 1024 * 1024 { return String(format: "%.0f KB", Double(bytes) / 1024) }
         return String(format: "%.1f MB", Double(bytes) / 1024 / 1024)
+    }
+
+    private func resetWorkspace() {
+        let fm = FileManager.default
+        let work = docs.appendingPathComponent("work")
+        try? fm.removeItem(at: work)
+        try? fm.createDirectory(at: work, withIntermediateDirectories: true)
+        measure()
+        toast = "工作区已重置"
     }
 
     // MARK: 清理
