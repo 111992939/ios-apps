@@ -333,6 +333,7 @@ struct ChatView: View {
     @ObservedObject private var voice = VoiceInput.shared
     @State private var voiceBase = ""
     @State private var showCamera = false
+    @State private var showPrompts = false
     @State private var showModels = false
     @State private var pendingImage: Data?
     @State private var pendingFileText: String?
@@ -498,6 +499,9 @@ struct ChatView: View {
                 handleWorkFile(url)
             }
         }
+        .sheet(isPresented: $showPrompts) {
+            PromptLibraryView(draft: $engine.draft)
+        }
         .fullScreenCover(isPresented: $showCamera) {
             CameraPicker(imageData: $pendingImage)
         }
@@ -627,6 +631,11 @@ struct ChatView: View {
 
             HStack(alignment: .bottom, spacing: 8) {
                 Menu {
+                    Button {
+                        showPrompts = true
+                    } label: {
+                        Label("提示词模板", systemImage: "text.bubble")
+                    }
                     Button {
                         showPhoto = true
                     } label: {
