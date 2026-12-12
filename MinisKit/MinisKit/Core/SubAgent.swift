@@ -79,9 +79,18 @@ final class SubAgentPool: ObservableObject {
     // MARK: 调度
 
     private func pump() {
-        while running.count < concurrency,
-              let next = tasks.first(where: { $0.state == .queued }) {
+        // 注意：这里必须同步把任务从 queued 移走，
+        // 否则 while 会反复选中同一个 id，导致死循环 → 被系统杀进程
+        while running.count < concurrency {
+            guard let next = tasks.first(where: {
+                $0.state == .queued && !running.contains($0.id)
+            }) else { break }
+
             running.insert(next.id)
+            if let i = tasks.firstIndex(where: { $0.id == next.id }) {
+                tasks[i].state = .running
+                tasks[i].startedAt = Date()
+            }
             Task { await execute(next.id) }
         }
     }
@@ -111,10 +120,13 @@ final class SubAgentPool: ObservableObject {
         }
         let key = st.apiKey(for: p)
 
-        // 筛工具
+        // 筛工具：子 agent 不能递归派发，也不能弹窗阻塞主界面
+        let forbidden: Set<String> = ["spawn_subagent", "ask_user",
+                                      "subagent_wait", "subagent_list"]
+        let base = ToolRunner.specs.filter { !forbidden.contains($0.name) }
         let specs: [ToolSpec] = task.allowedTools.isEmpty
-            ? ToolRunner.specs
-            : ToolRunner.specs.filter { task.allowedTools.contains($0.name) }
+            ? base
+            : base.filter { task.allowedTools.contains($0.name) }
 
         var msgs: [ChatMessage] = [.user(task.prompt)]
         update(id) { $0.transcript = msgs }
