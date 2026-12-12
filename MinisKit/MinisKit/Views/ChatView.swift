@@ -374,8 +374,12 @@ struct ChatView: View {
                         emptyState
                     }
                     ForEach(st.messages) { m in
-                        MessageRow(msg: m)
-                            .id(m.id)
+                        MessageRow(
+                            msg: m,
+                            onRetry: { _ in engine.regenerate(st) },
+                            onQuote: { q in quoted = q }
+                        )
+                        .id(m.id)
                             .contextMenu {
                                 if !m.text.isEmpty {
                                     Button {
@@ -1088,6 +1092,8 @@ func compressImage(_ data: Data, maxSide: CGFloat = 1024) -> Data? {
 struct MessageRow: View {
     @AppStorage("pref.chatFont") private var font: Double = 16
     let msg: ChatMessage
+    var onRetry: ((ChatMessage) -> Void)? = nil
+    var onQuote: ((ChatMessage) -> Void)? = nil
 
     var body: some View {
         switch msg.role {
@@ -1111,8 +1117,7 @@ struct MessageRow: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.white.opacity(0.16), in: Capsule())
                 }
-                Text(msg.text)
-                    .font(.system(size: font))
+                MarkdownView(text: msg.text, fontSize: font)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
@@ -1138,10 +1143,8 @@ struct MessageRow: View {
                     ReasoningBubble(text: r)
                 }
                 if !msg.text.isEmpty {
-                    Text(msg.text)
-                        .font(.system(size: font))
+                    MarkdownView(text: msg.text, fontSize: font)
                         .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(msg.toolCalls) { tc in
                     HStack(spacing: 5) {
@@ -1152,6 +1155,30 @@ struct MessageRow: View {
                     .padding(.vertical, 4)
                     .background(Color(.secondarySystemBackground), in: Capsule())
                     .foregroundStyle(.secondary)
+                }
+
+                if !msg.text.isEmpty {
+                    HStack(spacing: 14) {
+                        Button {
+                            UIPasteboard.general.string = msg.text
+                        } label: {
+                            Image(systemName: "doc.on.doc")
+                        }
+                        Button {
+                            onRetry?(msg)
+                        } label: {
+                            Image(systemName: "arrow.clockwise")
+                        }
+                        Button {
+                            onQuote?(msg)
+                        } label: {
+                            Image(systemName: "quote.bubble")
+                        }
+                        Spacer()
+                    }
+                    .font(.system(size: 12))
+                    .foregroundStyle(.tertiary)
+                    .padding(.top, 1)
                 }
                 }
             }
