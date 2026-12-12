@@ -38,6 +38,15 @@ final class BrowserBus: NSObject, ObservableObject {
         webView.load(URLRequest(url: u))
     }
 
+    /// 打开工作区里的本地文件（html / svg / 图片）
+    func openFile(_ u: URL) {
+        isOpen = true
+        urlText = u.absoluteString
+        let dir = u.deletingLastPathComponent()
+        webView.loadFileURL(u, allowingReadAccessTo: dir)
+        note("打开本地文件 \(u.lastPathComponent)")
+    }
+
     func close() { isOpen = false }
 
     private func note(_ text: String) {
