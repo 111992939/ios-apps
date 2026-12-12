@@ -221,6 +221,12 @@ final class AppState: ObservableObject {
         messages = conversations.first { $0.id == id }?.messages ?? []
     }
 
+    func togglePin(_ id: UUID) {
+        guard let i = conversations.firstIndex(where: { $0.id == id }) else { return }
+        conversations[i].pinned = !(conversations[i].pinned ?? false)
+        saveConversations()
+    }
+
     /// 批量删除
     func deleteConversations(_ ids: [UUID]) {
         guard !ids.isEmpty else { return }
