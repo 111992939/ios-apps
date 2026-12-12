@@ -9,6 +9,25 @@ struct BackupView: View {
     @State private var backups: [URL] = []
     @State private var confirmWipe = false
 
+    private func importDeepSeek(_ u: URL) async {
+        msg = "正在解包…"
+        let scoped = u.startAccessingSecurityScopedResource()
+        defer { if scoped { u.stopAccessingSecurityScopedResource() } }
+
+        guard let data = try? Data(contentsOf: u) else {
+            msg = "读不到这个文件"
+            return
+        }
+        let (payload, err) = await DeepSeekImport.parse(zipData: data)
+        guard let p = payload else {
+            msg = err.isEmpty ? "解析失败" : err
+            return
+        }
+        let r = DeepSeekImport.save(p)
+        msg = "已导入 \(r.added) 个对话，共 \(r.msgs) 条消息"
+        st.reloadConversations()
+    }
+
     var body: some View {
         List {
             Section {
@@ -22,6 +41,15 @@ struct BackupView: View {
                     }
                 } label: {
                     Label("导出全部对话", systemImage: "square.and.arrow.up")
+                }
+
+                Button {
+                    FilePick.pick([.zip]) { u in
+                        guard let u else { return }
+                        Task { await importDeepSeek(u) }
+                    }
+                } label: {
+                    Label("导入 DeepSeek 对话", systemImage: "arrow.down.doc")
                 }
 
                 Button {
