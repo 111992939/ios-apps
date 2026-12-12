@@ -778,6 +778,12 @@ actor ToolRunner {
         var t = SubTask(title: title, prompt: prompt)
         t.allowedTools = allowed
         t.maxRounds = rounds
+        if let re = args["reasoning"] as? String, !re.isEmpty {
+            t.reasoningEffort = re
+        }
+        if let tb = args["thinking_budget"] as? Int, tb > 0 {
+            t.thinkingBudget = tb
+        }
 
         let id = await MainActor.run { SubAgentPool.shared.submit(t) }
 

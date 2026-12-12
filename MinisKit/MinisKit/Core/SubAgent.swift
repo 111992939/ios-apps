@@ -19,6 +19,10 @@ struct SubTask: Identifiable {
     /// 独立 provider，nil 表示继承主会话
     var providerID: UUID?
     var maxRounds: Int = 6
+    /// 子 agent 自己的思考强度（nil = 沿用 provider 设置）
+    var reasoningEffort: String? = nil
+    /// 子 agent 自己的思考预算 tokens（Anthropic / Gemini）
+    var thinkingBudget: Int? = nil
     var state: State = .queued
     var transcript: [ChatMessage] = []
     var result: String = ""
@@ -120,6 +124,11 @@ final class SubAgentPool: ObservableObject {
         }
         let key = st.apiKey(for: p)
 
+        // 子 agent 的思考方式独立于主对话
+        var sp = p
+        if let re = task.reasoningEffort { sp.reasoningEffort = re }
+        if let tb = task.thinkingBudget { sp.thinkingBudget = tb }
+
         // 筛工具：子 agent 不能递归派发，也不能弹窗阻塞主界面
         let forbidden: Set<String> = ["spawn_subagent", "ask_user",
                                       "subagent_wait", "subagent_list"]
@@ -142,7 +151,7 @@ final class SubAgentPool: ObservableObject {
             if tasks.first(where: { $0.id == id })?.state == .cancelled { return }
             do {
                 let reply = try await LLMService.shared.chat(
-                    provider: p, key: key, system: sys,
+                    provider: sp, key: key, system: sys,
                     messages: msgs, tools: specs)
 
                 if !reply.usage.isEmpty {
@@ -155,6 +164,7 @@ final class SubAgentPool: ObservableObject {
 
                 var am = ChatMessage(role: .assistant, text: reply.text)
                 am.toolCalls = reply.toolCalls
+                if !reply.reasoning.isEmpty { am.reasoning = reply.reasoning }
                 if !reply.text.isEmpty || !reply.toolCalls.isEmpty {
                     msgs.append(am)
                 }
@@ -213,7 +223,11 @@ extension ToolRunner {
             "title": ["type": "string", "description": "子任务简称"],
             "prompt": ["type": "string", "description": "完整的任务说明，子 agent 看不到当前对话"],
             "tools": ["type": "string", "description": "逗号分隔的允许工具名，留空用全部"],
-            "max_rounds": ["type": "integer", "description": "最大循环轮数，默认 6"]
+            "max_rounds": ["type": "integer", "description": "最大循环轮数，默认 6"],
+            "reasoning": ["type": "string",
+                          "description": "子 agent 的思考强度：none/low/medium/high，留空沿用当前模型设置。简单任务用 low 更快更省"],
+            "thinking_budget": ["type": "integer",
+                                "description": "子 agent 的思考预算 tokens（Claude/Gemini 用），留空沿用"]
         ],
         required: ["title", "prompt"])
 }

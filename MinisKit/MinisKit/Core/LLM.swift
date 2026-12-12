@@ -18,6 +18,8 @@ struct Usage: Equatable {
 
 struct LLMReply {
     var text: String = ""
+    /// 模型输出前的思考过程（DeepSeek/R1 的 reasoning_content、Claude 的 thinking 等）
+    var reasoning: String = ""
     var toolCalls: [ToolCall] = []
     var usage: Usage = Usage()
 }
@@ -110,6 +112,12 @@ actor LLMService {
 
         var reply = LLMReply()
         reply.text = msg["content"] as? String ?? ""
+        // DeepSeek R1 / 硅基流动 / 通义 等返回的思考内容
+        if let rc = msg["reasoning_content"] as? String, !rc.isEmpty {
+            reply.reasoning = rc
+        } else if let rc = msg["reasoning"] as? String, !rc.isEmpty {
+            reply.reasoning = rc
+        }
         if let u = obj["usage"] as? [String: Any] {
             reply.usage = Self.parseOpenAIUsage(u)
         }
@@ -223,6 +231,8 @@ actor LLMService {
             switch b["type"] as? String {
             case "text":
                 reply.text += (b["text"] as? String ?? "")
+            case "thinking":
+                reply.reasoning += (b["thinking"] as? String ?? "")
             case "tool_use":
                 guard let name = b["name"] as? String else { continue }
                 let id = b["id"] as? String ?? UUID().uuidString
@@ -333,7 +343,13 @@ actor LLMService {
                 cached: (u["cachedContentTokenCount"] as? Int) ?? 0)
         }
         for part in parts {
-            if let t = part["text"] as? String { reply.text += t }
+            if let t = part["text"] as? String {
+                if (part["thought"] as? Bool) == true {
+                    reply.reasoning += t
+                } else {
+                    reply.text += t
+                }
+            }
             if let fc = part["functionCall"] as? [String: Any],
                let name = fc["name"] as? String {
                 let args = (try? JSONSerialization.data(withJSONObject: fc["args"] ?? [:]))

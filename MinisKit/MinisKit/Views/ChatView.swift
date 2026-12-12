@@ -197,6 +197,7 @@ final class ChatEngine: ObservableObject {
 
                 var am = ChatMessage(role: .assistant, text: reply.text)
                 am.toolCalls = reply.toolCalls
+                if !reply.reasoning.isEmpty { am.reasoning = reply.reasoning }
                 if !reply.text.isEmpty || !reply.toolCalls.isEmpty {
                     st.append(am)
                 }
@@ -917,6 +918,9 @@ struct MessageRow: View {
                     .padding(.vertical, 2)
 
                 VStack(alignment: .leading, spacing: 6) {
+                if let r = msg.reasoning, !r.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    ReasoningBubble(text: r)
+                }
                 if !msg.text.isEmpty {
                     Text(msg.text)
                         .font(.system(size: font))
@@ -959,6 +963,45 @@ struct MessageRow: View {
 
         case .system:
             Text(msg.text).font(.caption2).foregroundStyle(.tertiary)
+        }
+    }
+}
+
+// MARK: - 思考过程气泡
+
+/// 模型的思考内容，默认折叠，点开看全文
+struct ReasoningBubble: View {
+    let text: String
+    @State private var open = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { open.toggle() }
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: "brain")
+                        .font(.system(size: 10))
+                    Text(open ? "收起思考" : "思考过程 · \(text.count) 字")
+                        .font(.system(size: 11))
+                    Image(systemName: open ? "chevron.up" : "chevron.down")
+                        .font(.system(size: 8))
+                }
+                .foregroundStyle(.secondary)
+            }
+            .buttonStyle(.plain)
+
+            if open {
+                Text(text)
+                    .font(.system(size: 11.5, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.secondarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: 8))
+            }
         }
     }
 }
