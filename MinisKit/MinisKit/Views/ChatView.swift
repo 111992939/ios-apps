@@ -349,7 +349,7 @@ struct ChatView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 10) {
+                LazyVStack(alignment: .leading, spacing: 14) {
                     if st.messages.isEmpty {
                         emptyState
                     }
@@ -1089,24 +1089,34 @@ struct MessageRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
         case .tool:
-            DisclosureGroup {
-                Text(msg.text)
-                    .font(.system(.caption2, design: .monospaced))
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 4)
-            } label: {
-                HStack(spacing: 5) {
-                    Image(systemName: "terminal").font(.system(size: 10))
-                    Text("\(msg.toolName ?? "tool") 结果")
-                        .font(.system(size: 11))
+            HStack(alignment: .top, spacing: 8) {
+                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                    .fill(Color.orange.opacity(0.4))
+                    .frame(width: 2)
+                    .padding(.vertical, 4)
+
+                DisclosureGroup {
+                    Text(msg.text)
+                        .font(.system(size: 11, design: .monospaced))
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 6)
+                } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "terminal").font(.system(size: 9))
+                        Text(msg.toolName ?? "tool")
+                            .font(.system(size: 11, weight: .medium))
+                        Text("结果")
+                            .font(.system(size: 10))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .foregroundStyle(.secondary)
                 }
-                .foregroundStyle(.secondary)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background(Color(.secondarySystemBackground),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
-            .background(Color(.secondarySystemBackground),
-                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
 
         case .system:
             Text(msg.text).font(.caption2).foregroundStyle(.tertiary)
@@ -1144,10 +1154,17 @@ struct ReasoningBubble: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(8)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color(.secondarySystemBackground),
-                                in: RoundedRectangle(cornerRadius: 8))
+                    .background(Color(.tertiarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                    .overlay(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(Color.purple.opacity(0.35))
+                            .frame(width: 2)
+                            .padding(.vertical, 6)
+                    }
             }
         }
     }
