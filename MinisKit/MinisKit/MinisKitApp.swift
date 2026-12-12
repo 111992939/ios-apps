@@ -186,6 +186,8 @@ struct RootTabView: View {
 struct SettingsHubView: View {
     @EnvironmentObject var ai: AppState
     @EnvironmentObject var sideload: SideloadStore
+    @ObservedObject private var watch = PhoneWatchBridge.shared
+    @ObservedObject private var bash = BashKernel.shared
 
     var body: some View {
         List {
@@ -208,6 +210,40 @@ struct SettingsHubView: View {
             }
 
 
+            Section("通用") {
+                navRow("paintpalette.fill", .pink, "外观与壁纸", nil) {
+                    PreferencesView()
+                }
+                navRow("internaldrive.fill", .gray, "存储与清理",
+                       nil) { StorageView() }
+                navRow("applewatch", .green, "Apple Watch",
+                       watch.state) { WatchSettingsView() }
+            }
+
+            Section("工具") {
+                navRow("terminal.fill", .black, "控制台",
+                       bash.ready ? "bash 已就绪" : "启动中…") { ConsoleView() }
+                navRow("shippingbox.fill", .orange, "编码工具箱",
+                       "Base64 / JWT / 哈希") { CodecToolView() }
+                navRow("textformat.abc", .blue, "正则测试", nil) { RegexToolView() }
+                navRow("rectangle.on.rectangle", .teal, "响应式预览", nil) {
+                    ResponsivePreviewView()
+                }
+                navRow("network", .indigo, "Mock 服务", nil) { MockServerView() }
+                navRow("doc.text.fill", .brown, "文件编辑", nil) { EditorView() }
+                navRow("ladybug.fill", .red, "API 调试", nil) { APIDebugView() }
+            }
+
+            Section("扩展") {
+                navRow("puzzlepiece.extension.fill", .purple, "插件", nil) {
+                    PluginsView()
+                }
+                navRow("list.bullet.rectangle", .cyan, "任务与子 Agent", nil) {
+                    TasksView()
+                }
+                navRow("globe", .blue, "内置浏览器", nil) { BrowserView() }
+            }
+
             Section("关于") {
                 row("工具", "\(ToolRunner.specs.count) 个")
                 row("控制台", "\(Console.shared.history.count > 0 ? "内置 · 已用" : "内置")")
@@ -219,6 +255,27 @@ struct SettingsHubView: View {
         }
         .navigationTitle("设置")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func navRow<D: View>(_ sys: String, _ color: Color, _ title: String,
+                                 _ sub: String? = nil,
+                                 @ViewBuilder dest: () -> D) -> some View {
+        NavigationLink {
+            dest()
+        } label: {
+            HStack(spacing: 12) {
+                icon(sys, color)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let sub, !sub.isEmpty {
+                        Text(sub)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            }
+        }
     }
 
     private func icon(_ name: String, _ color: Color) -> some View {

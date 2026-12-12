@@ -257,7 +257,7 @@ actor ToolRunner {
 
         case "notify":
             return await SystemTools.shared.notify(
-                title: args["title"] as? String ?? "MinisLite",
+                title: args["title"] as? String ?? "Lumo",
                 body: args["body"] as? String ?? "",
                 seconds: args["seconds"] as? Double ?? 3)
 

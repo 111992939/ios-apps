@@ -18,7 +18,7 @@ final class Console: ObservableObject {
     private var root: URL { ToolRunnerWorkRoot.url }
 
     init() {
-        append(.output, "MinisLite Console — 输入 help 查看命令")
+        append(.output, "Lumo Console — 输入 help 查看命令")
     }
 
     // MARK: 输出

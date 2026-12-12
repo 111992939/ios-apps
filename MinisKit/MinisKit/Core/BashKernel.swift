@@ -74,20 +74,16 @@ final class BashKernel: NSObject, ObservableObject {
 
         let id = "c\(seq)"
         seq += 1
-        let js = "LumoShell.run(\(jsonLiteral(cmd)))"
+        // 不用 evaluateJavaScript 的返回值：run 是 async，返回 Promise 无法桥接
+        let js = "void LumoShell.runForHost(\(jsonLiteral(cmd)), \(jsonLiteral(id)))"
 
         return await withCheckedContinuation { cont in
             pending[id] = cont
-            wv.evaluateJavaScript(js) { result, err in
+            wv.evaluateJavaScript(js) { _, err in
+                guard let err else { return }
                 Task { @MainActor in
                     if let c = self.pending.removeValue(forKey: id) {
-                        if let s = result as? String {
-                            c.resume(returning: s)
-                        } else if let e = err {
-                            c.resume(returning: "error: \(e.localizedDescription)")
-                        } else {
-                            c.resume(returning: "")
-                        }
+                        c.resume(returning: "error: \(err.localizedDescription)")
                     }
                 }
             }
@@ -117,10 +113,20 @@ final class BashKernel: NSObject, ObservableObject {
     private func handle(_ body: Any) {
         guard let d = body as? [String: Any],
               let type = d["type"] as? String else { return }
+
         if type == "ready" {
             ready = true
             booting = false
             error = nil
+            return
+        }
+
+        if type == "done" {
+            guard let id = d["id"] as? String else { return }
+            let out = (d["out"] as? String) ?? ""
+            if let c = pending.removeValue(forKey: id) {
+                c.resume(returning: out)
+            }
         }
     }
 

@@ -2,7 +2,6 @@ import SwiftUI
 
 struct SettingsView: View {
     @EnvironmentObject var st: AppState
-    @ObservedObject private var watch = PhoneWatchBridge.shared
     @State private var editing: Provider?
     @State private var balance: String = ""
     @State private var checking = false
@@ -62,48 +61,6 @@ struct SettingsView: View {
                         Text(balance)
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
-                    }
-                }
-
-                Section("Apple Watch") {
-                    Button {
-                        watch.pushConfig()
-                    } label: {
-                        HStack {
-                            Label("同步密钥到手表", systemImage: "applewatch")
-                            Spacer()
-                            if watch.watchInstalled {
-                                Image(systemName: "arrow.up.circle.fill")
-                                    .foregroundStyle(.tint)
-                            }
-                        }
-                    }
-
-                    HStack {
-                        Text("状态")
-                        Spacer()
-                        Text(watch.state)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-
-                    if let t = watch.syncedAt {
-                        HStack {
-                            Text("上次同步")
-                            Spacer()
-                            Text(t, style: .date)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                            Text(t, style: .time)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-
-                    if !watch.watchInstalled {
-                        Text("手表未安装 Lumo 或未配对。装好后打开一次手表 App，再回来点同步。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
                     }
                 }
 

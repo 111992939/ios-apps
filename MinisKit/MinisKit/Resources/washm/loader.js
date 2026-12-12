@@ -406,6 +406,21 @@ globalThis.LumoShell = {
     }
   },
 
+  // 供宿主调用：结果通过 messageHandler 回传，避免 Promise 无法桥接
+  async runForHost(cmd, id) {
+    let out;
+    try {
+      out = await this.run(cmd);
+    } catch (e) {
+      out = 'error: ' + (e && e.message ? e.message : String(e));
+    }
+    try {
+      window.webkit.messageHandlers.shell.postMessage({
+        type: 'done', id: id, out: out
+      });
+    } catch (e) { /* 忽略 */ }
+  },
+
   put(path, text) {
     const p = norm(path);
     const par = parentOf(p);
