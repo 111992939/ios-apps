@@ -1,6 +1,14 @@
-.DS_Store
-xcuserdata/
+# Xcode
 build/
 DerivedData/
-*.ipa
-*.xcuserstate
+*.xcodeproj
+*.xcworkspace
+xcuserdata/
+
+# 依赖产物（构建时生成）
+node_modules/
+package-lock.json
+dsh-ios/DSH/Resources/runtime/deps.js
+
+# 系统
+.DS_Store
