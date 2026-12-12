@@ -987,4 +987,10 @@ final class Speech {
         u.rate = 0.5
         synth.speak(u)
     }
+
+    func stop() {
+        synth.stopSpeaking(at: .immediate)
+    }
+
+    var isSpeaking: Bool { synth.isSpeaking }
 }
