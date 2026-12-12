@@ -93,10 +93,12 @@ actor LLMService {
             var missing = Set(m.toolCalls.map { $0.id })
             var j = i + 1
             while j < input.count, input[j].role == .tool {
-                if let id = input[j].toolCallID, !id.isEmpty {
+                // 只有 id 确实属于这一组才收下；对不上的、为空的都丢掉，
+                // 否则服务端会认为它们是“没有对应 tool_calls 的 tool 消息”
+                if let id = input[j].toolCallID, !id.isEmpty, missing.contains(id) {
                     missing.remove(id)
+                    out.append(input[j])
                 }
-                out.append(input[j])
                 j += 1
             }
 
