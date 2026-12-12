@@ -261,6 +261,14 @@ struct SettingsHubView: View {
                 navRow("globe", .blue, "内置浏览器", nil) { BrowserView() }
             }
 
+            Section {
+                navRow("info.circle.fill", .gray, "关于 Lumo", nil) {
+                    AboutView()
+                }
+            } header: {
+                Text("其他")
+            }
+
             Section("关于") {
                 row("工具", "\(ToolRunner.specs.count) 个")
                 row("控制台", "\(Console.shared.history.count > 0 ? "内置 · 已用" : "内置")")
