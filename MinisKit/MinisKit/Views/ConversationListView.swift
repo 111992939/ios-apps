@@ -8,33 +8,112 @@ struct ConversationListView: View {
     @State private var renaming: Conversation?
     @State private var newName = ""
     @State private var confirmDelete: Conversation?
+    @State private var confirmBatch = false
+
+    @State private var selecting = false
+    @State private var picked = Set<UUID>()
+    @State private var toast = ""
 
     var body: some View {
         NavigationStack {
-            List {
-                Section {
-                    Button {
-                        st.newConversation()
-                        dismiss()
-                    } label: {
-                        Label("新建对话", systemImage: "square.and.pencil")
-                            .fontWeight(.medium)
+            List(selection: selecting
+                 ? $picked
+                 : Binding<Set<UUID>?>.constant(nil)) {
+                if !selecting {
+                    Section {
+                        Button {
+                            st.newConversation()
+                            dismiss()
+                        } label: {
+                            Label("新建对话", systemImage: "square.and.pencil")
+                                .fontWeight(.medium)
+                        }
+                        Button {
+                            selecting = true
+                            picked.removeAll()
+                        } label: {
+                            Label("选择多个", systemImage: "checkmark.circle")
+                        }
                     }
                 }
 
                 Section {
                     ForEach(st.conversations) { c in
-                        row(c)
+                        if selecting {
+                            content(c).tag(c.id)
+                        } else {
+                            Button {
+                                st.switchTo(c.id)
+                                dismiss()
+                            } label: {
+                                content(c)
+                            }
+                            .contextMenu { menu(c) }
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    confirmDelete = c
+                                } label: {
+                                    Label("删除", systemImage: "trash")
+                                }
+                            }
+                        }
                     }
                 } header: {
-                    Text("\(st.conversations.count) 个对话")
+                    HStack {
+                        Text("\(st.conversations.count) 个对话")
+                        if !toast.isEmpty {
+                            Spacer()
+                            Text(toast).foregroundStyle(.tint)
+                        }
+                    }
                 }
             }
-            .navigationTitle("对话")
+            .environment(\.editMode,
+                         .constant(selecting ? EditMode.active : EditMode.inactive))
+            .navigationTitle(selecting ? "已选 \(picked.count)" : "对话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    if selecting {
+                        Button(picked.count == st.conversations.count ? "取消全选" : "全选") {
+                            if picked.count == st.conversations.count {
+                                picked.removeAll()
+                            } else {
+                                picked = Set(st.conversations.map(\.id))
+                            }
+                        }
+                        .font(.footnote)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    if selecting {
+                        Button("完成") {
+                            selecting = false
+                            picked.removeAll()
+                        }
+                        .fontWeight(.medium)
+                    } else {
+                        Button("关闭") { dismiss() }
+                    }
+                }
+                if selecting {
+                    ToolbarItem(placement: .bottomBar) {
+                        HStack(spacing: 24) {
+                            Button {
+                                copyPicked()
+                            } label: {
+                                Label("复制", systemImage: "doc.on.doc")
+                            }
+                            .disabled(picked.isEmpty)
+
+                            Button(role: .destructive) {
+                                confirmBatch = true
+                            } label: {
+                                Label("删除", systemImage: "trash")
+                            }
+                            .disabled(picked.isEmpty)
+                        }
+                    }
                 }
             }
             .alert("重命名", isPresented: Binding(
@@ -62,67 +141,87 @@ struct ConversationListView: View {
             } message: {
                 Text("消息会永久删除，无法恢复。")
             }
+            .alert("删除选中的 \(picked.count) 个对话？", isPresented: $confirmBatch) {
+                Button("取消", role: .cancel) {}
+                Button("删除", role: .destructive) {
+                    let n = picked.count
+                    st.deleteConversations(Array(picked))
+                    picked.removeAll()
+                    selecting = false
+                    toast = "已删除 \(n) 个"
+                }
+            } message: {
+                Text("这个操作不能撤销。")
+            }
         }
     }
 
-    private func row(_ c: Conversation) -> some View {
-        Button {
-            st.switchTo(c.id)
-            dismiss()
-        } label: {
-            HStack(spacing: 10) {
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        if c.id == st.currentID {
-                            Circle()
-                                .fill(Color.accentColor)
-                                .frame(width: 6, height: 6)
-                        }
-                        Text(c.title)
-                            .font(.system(size: 14, weight: c.id == st.currentID ? .semibold : .regular))
-                            .foregroundStyle(.primary)
-                            .lineLimit(1)
+    // MARK: 行内容
+
+    private func content(_ c: Conversation) -> some View {
+        HStack(spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 5) {
+                    if c.id == st.currentID {
+                        Circle()
+                            .fill(Color.accentColor)
+                            .frame(width: 6, height: 6)
                     }
-                    Text(c.preview)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
+                    Text(c.title)
+                        .font(.system(size: 14,
+                                      weight: c.id == st.currentID ? .semibold : .regular))
+                        .foregroundStyle(.primary)
                         .lineLimit(1)
-                    Text(relative(c.updatedAt))
-                        .font(.system(size: 10))
-                        .foregroundStyle(.quaternary)
                 }
-                Spacer()
-                Text("\(c.messages.count)")
-                    .font(.system(size: 10, design: .monospaced))
+                Text(c.preview)
+                    .font(.system(size: 11))
                     .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+                Text(relative(c.updatedAt))
+                    .font(.system(size: 10))
+                    .foregroundStyle(.quaternary)
             }
-            .padding(.vertical, 3)
+            Spacer()
+            Text("\(c.messages.count)")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundStyle(.tertiary)
         }
-        .contextMenu {
-            Button {
-                st.duplicateConversation(c.id)
-            } label: {
-                Label("复制为新对话", systemImage: "arrow.triangle.branch")
-            }
-            Button {
-                newName = c.title
-                renaming = c
-            } label: {
-                Label("重命名", systemImage: "pencil")
-            }
-            Button(role: .destructive) {
-                confirmDelete = c
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
+        .padding(.vertical, 3)
+    }
+
+    @ViewBuilder
+    private func menu(_ c: Conversation) -> some View {
+        Button {
+            st.duplicateConversation(c.id)
+        } label: {
+            Label("复制为新对话", systemImage: "arrow.triangle.branch")
         }
-        .swipeActions {
-            Button(role: .destructive) {
-                confirmDelete = c
-            } label: {
-                Label("删除", systemImage: "trash")
-            }
+        Button {
+            newName = c.title
+            renaming = c
+        } label: {
+            Label("重命名", systemImage: "pencil")
         }
+        Button(role: .destructive) {
+            confirmDelete = c
+        } label: {
+            Label("删除", systemImage: "trash")
+        }
+    }
+
+    // MARK: 批量复制
+
+    private func copyPicked() {
+        let text = st.conversations
+            .filter { picked.contains($0.id) }
+            .map { c in
+                "# \(c.title)\n" + c.messages.map { m in
+                    (m.role == .user ? "用户：" : "助手：") + m.text
+                }.joined(separator: "\n")
+            }
+            .joined(separator: "\n\n———\n\n")
+        UIPasteboard.general.string = text
+        toast = "已复制 \(picked.count) 个"
     }
 
     private func relative(_ d: Date) -> String {
