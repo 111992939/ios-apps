@@ -5,6 +5,7 @@ struct SettingsView: View {
     @State private var editing: Provider?
     @State private var balance: String = ""
     @State private var checking = false
+    @AppStorage("pref.ctxTokens") private var ctxTokens = 128_000
 
     var body: some View {
         Group {
@@ -62,6 +63,28 @@ struct SettingsView: View {
                             .font(.system(.footnote, design: .monospaced))
                             .textSelection(.enabled)
                     }
+                }
+
+                Section {
+                    Picker("上下文上限", selection: $ctxTokens) {
+                        Text("32k").tag(32_000)
+                        Text("64k").tag(64_000)
+                        Text("128k").tag(128_000)
+                        Text("200k").tag(200_000)
+                        Text("400k").tag(400_000)
+                        Text("1M").tag(1_000_000)
+                    }
+                    HStack {
+                        Text("压缩时机")
+                        Spacer()
+                        Text("达到 \(ctxTokens / 1000 * 8 / 10)k 时由模型自动摘要")
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("上下文")
+                } footer: {
+                    Text("超过阈值后，较早的消息会被模型总结成一段摘要再发送；对话记录本身不会删除。")
                 }
 
                 Section("关于") {
