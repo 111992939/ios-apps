@@ -7,8 +7,6 @@ struct BackupView: View {
 
     @State private var msg = ""
     @State private var backups: [URL] = []
-    @State private var importing = false
-    @State private var restoreTarget: URL?
     @State private var confirmWipe = false
 
     var body: some View {
@@ -27,7 +25,11 @@ struct BackupView: View {
                 }
 
                 Button {
-                    importing = true
+                    FilePick.pick([.json, .item]) { u in
+                        guard let u else { return }
+                        msg = ChatArchiveStore.importFile(u)
+                        st.reloadConversations()
+                    }
                 } label: {
                     Label("从文件导入", systemImage: "square.and.arrow.down")
                 }
@@ -48,7 +50,8 @@ struct BackupView: View {
                 }
                 ForEach(backups, id: \.self) { u in
                     Button {
-                        restoreTarget = u
+                        msg = ChatArchiveStore.importFile(u)
+                        st.reloadConversations()
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
@@ -82,26 +85,6 @@ struct BackupView: View {
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { backups = ChatArchiveStore.listBackups() }
-        .fileImporter(isPresented: $importing,
-                      allowedContentTypes: [.json, .item],
-                      allowsMultipleSelection: false) { result in
-            guard case .success(let urls) = result, let u = urls.first else { return }
-            msg = ChatArchiveStore.importFile(u)
-            st.reloadConversations()
-        }
-        .alert("导入这个备份？", isPresented: Binding(
-            get: { restoreTarget != nil },
-            set: { if !$0 { restoreTarget = nil } }
-        )) {
-            Button("取消", role: .cancel) { restoreTarget = nil }
-            Button("导入") {
-                if let u = restoreTarget {
-                    msg = ChatArchiveStore.importFile(u)
-                    st.reloadConversations()
-                }
-                restoreTarget = nil
-            }
-        }
         .alert("清空全部对话？", isPresented: $confirmWipe) {
             Button("取消", role: .cancel) {}
             Button("清空", role: .destructive) {
