@@ -217,6 +217,9 @@ struct SettingsHubView: View {
                 }
                 navRow("internaldrive.fill", .gray, "存储与清理",
                        nil) { StorageView() }
+                navRow("externaldrive.badge.timemachine", .blue, "备份与恢复", nil) {
+                    BackupView()
+                }
                 navRow("applewatch", .green, "Apple Watch",
                        watch.state) { WatchSettingsView() }
             }

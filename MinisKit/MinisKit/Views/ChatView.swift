@@ -259,6 +259,9 @@ struct ChatView: View {
     @State private var showTools = false
     @ObservedObject private var browser = BrowserBus.shared
     @ObservedObject private var wallpaper = Wallpaper.shared
+    @ObservedObject private var voice = VoiceInput.shared
+    @State private var voiceBase = ""
+    @State private var showCamera = false
     @State private var showModels = false
     @State private var pendingImage: Data?
     @State private var pendingFileText: String?
@@ -418,6 +421,9 @@ struct ChatView: View {
                 handleWorkFile(url)
             }
         }
+        .fullScreenCover(isPresented: $showCamera) {
+            CameraPicker(imageData: $pendingImage)
+        }
         .photosPicker(isPresented: $showPhoto,
                       selection: $photoItem,
                       matching: .images)
@@ -550,6 +556,11 @@ struct ChatView: View {
                         Label("照片", systemImage: "photo")
                     }
                     Button {
+                        showCamera = true
+                    } label: {
+                        Label("拍照", systemImage: "camera")
+                    }
+                    Button {
                         pickFile()
                     } label: {
                         Label("从「文件」导入", systemImage: "folder")
@@ -573,6 +584,24 @@ struct ChatView: View {
                 .padding(.vertical, 9)
                 .background(Color(.secondarySystemBackground),
                             in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+
+            Button {
+                if voice.recording {
+                    voice.stop()
+                } else {
+                    voiceBase = engine.draft
+                    voice.toggle { s in
+                        engine.draft = voiceBase.isEmpty ? s : voiceBase + " " + s
+                    }
+                }
+            } label: {
+                Image(systemName: voice.recording ? "waveform.circle.fill" : "mic.circle.fill")
+                    .font(.system(size: 23))
+                    .foregroundStyle(voice.recording ? Color.red : Color(.tertiaryLabel))
+                    .padding(.bottom, 6)
+                    .symbolEffect(.pulse, isActive: voice.recording)
+            }
+            .buttonStyle(.plain)
 
             effortButton
 

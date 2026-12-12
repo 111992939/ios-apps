@@ -133,6 +133,24 @@ final class AppState: ObservableObject {
         saveConversations()
     }
 
+    /// 从磁盘重新读对话列表（导入备份后用）
+    func reloadConversations() {
+        guard let d = try? Data(contentsOf: conversationsURL),
+              let v = try? JSONDecoder().decode([Conversation].self, from: d),
+              !v.isEmpty else { return }
+        conversations = v.sorted { $0.updatedAt > $1.updatedAt }
+    }
+
+    /// 清空全部对话，只留一个新的空对话
+    func wipeAllConversations() {
+        var c = Conversation()
+        c.title = "新对话"
+        conversations = [c]
+        currentID = c.id
+        messages = []
+        saveConversations()
+    }
+
     func newConversation() {
         saveCurrentMessages()
         var c = Conversation()
