@@ -20,7 +20,6 @@
   .ok{color:#4ade80}.bad{color:#f87171}.dim{color:#6b7280}
   #stage{padding:12px}
   #stage:empty{display:none}
-  .card{background:#12151a;border:1px solid #1e232b;border-radius:10px;padding:12px}
 </style>
 </head>
 <body>
@@ -28,18 +27,10 @@
 <div id="stage"></div>
 <pre id="log"></pre>
 
-<script type="importmap">
-{
-  "imports": {
-    "react": "https://esm.sh/react@18.3.1",
-    "react-dom": "https://esm.sh/react-dom@18.3.1",
-    "react-dom/client": "https://esm.sh/react-dom@18.3.1/client",
-    "@deepseek-ai/dsh-client-ui-primitives": "https://esm.sh/@deepseek-ai/dsh-client-ui-primitives@0.0.1-rc.1?bundle"
-  }
-}
-</script>
+<!-- 本地打包的 react + react-dom + UI 原语，不联网 -->
+<script src="deps.js"></script>
 
-<script type="module">
+<script>
 const $ = (id) => document.getElementById(id);
 const logEl = $('log');
 const stage = $('stage');
@@ -62,33 +53,35 @@ window.__ModuleLoader__ = { load: (m) => { reg = m; } };
 
 const deps = {};
 
+function boot() {
+  if (!window.DSHDEPS) {
+    dot.className = 'bad';
+    stateEl.textContent = '运行时缺失';
+    log('✗ deps.js 没加载成功（打包产物缺失）', 'bad');
+    post({ type: 'error', text: 'deps.js missing' });
+    return false;
+  }
+  deps.react = window.DSHDEPS.React;
+  deps['react-dom'] = window.DSHDEPS.ReactDOM || window.DSHDEPS.ReactDOMClient;
+  deps['react-dom/client'] = window.DSHDEPS.ReactDOMClient;
+  deps['@deepseek-ai/dsh-client-ui-primitives'] = window.DSHDEPS.primitives;
+
+  dot.className = 'ok';
+  stateEl.textContent = '运行时就绪';
+  log('✓ react ' + (deps.react.version || '?'), 'ok');
+  log('✓ primitives 导出 ' + Object.keys(deps['@deepseek-ai/dsh-client-ui-primitives'] || {}).length + ' 项', 'ok');
+  post({ type: 'ready' });
+  return true;
+}
+
 window.DSH = {
   ready: false,
 
-  async init() {
-    try {
-      deps.react = await import('react');
-      deps['react-dom'] = await import('react-dom');
-      deps['@deepseek-ai/dsh-client-ui-primitives'] =
-        await import('@deepseek-ai/dsh-client-ui-primitives');
-      this.ready = true;
-      dot.className = 'ok';
-      stateEl.textContent = '运行时就绪';
-      log('✓ react ' + (deps.react.version || ''), 'ok');
-      log('✓ primitives 导出 ' +
-          Object.keys(deps['@deepseek-ai/dsh-client-ui-primitives']).length + ' 项', 'ok');
-      post({ type: 'ready' });
-      return true;
-    } catch (e) {
-      dot.className = 'bad';
-      stateEl.textContent = '运行时加载失败';
-      log('✗ 依赖加载失败: ' + e.message, 'bad');
-      post({ type: 'error', text: e.message });
-      return false;
-    }
+  init() {
+    this.ready = boot();
+    return this.ready;
   },
 
-  /// 加载一个插件的 client.js，返回 JSON 字符串
   load(id, src) {
     reg = null;
     try {
@@ -117,32 +110,6 @@ window.DSH = {
       log('✗ factory 失败: ' + e.message, 'bad');
       log(String(e.stack || '').split('\n').slice(0, 3).join('\n'), 'dim');
       return JSON.stringify({ ok: false, error: e.message });
-    }
-  },
-
-  /// 尝试把插件的默认导出渲染成组件
-  render(componentName) {
-    try {
-      if (!reg) return 'no plugin';
-      const out = reg.factory((n) => deps[n] || {});
-      const Comp = out[componentName] || out.default;
-      if (typeof Comp !== 'function') return 'no component: ' + componentName;
-      const React = deps.react;
-      const { createRoot } = deps['react-dom'].default
-        ? deps['react-dom']
-        : { createRoot: null };
-      const mount = document.createElement('div');
-      mount.className = 'card';
-      stage.appendChild(mount);
-      const root = deps['react-dom'].createRoot
-        ? deps['react-dom'].createRoot(mount)
-        : null;
-      if (!root) return 'react-dom 不支持 createRoot';
-      root.render(React.createElement(Comp, {}));
-      return 'rendered';
-    } catch (e) {
-      log('✗ 渲染失败: ' + e.message, 'bad');
-      return 'error: ' + e.message;
     }
   },
 
