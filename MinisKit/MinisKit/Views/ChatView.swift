@@ -157,7 +157,10 @@ final class ChatEngine: ObservableObject {
                                provider p: Provider,
                                key: String) async -> [ChatMessage] {
         // 上限单位是 token，默认 120k；到 80% 就开始压缩
-        let limit = UserDefaults.standard.object(forKey: "pref.ctxTokens") as? Int ?? 128_000
+        let dev = UserDefaults.standard
+        let limit = dev.bool(forKey: "dev.alwaysCompact")
+            ? 6_000
+            : (dev.object(forKey: "pref.ctxTokens") as? Int ?? 128_000)
         let current = TokenEstimate.of(msgs)
         guard current > Int(Double(limit) * 0.8) else { return msgs }
 
@@ -228,7 +231,14 @@ final class ChatEngine: ObservableObject {
             if cancelled || Task.isCancelled { return true }
             return false
         }
-        let maxRounds = UserDefaults.standard.object(forKey: "pref.maxRounds") as? Int ?? 8
+        let dev = UserDefaults.standard
+        var maxRounds = dev.object(forKey: "pref.maxRounds") as? Int ?? 8
+        if dev.bool(forKey: "dev.singleRound") { maxRounds = 1 }
+
+        let devSys = dev.string(forKey: "dev.systemOverride") ?? ""
+        let sysPrompt = devSys.isEmpty ? Self.systemPrompt : devSys
+        let noTools = dev.bool(forKey: "dev.noTools")
+        let specs = noTools ? [] : ToolRunner.specs
         for round in 0..<max(1, maxRounds) {
             if bail() { return }
             if #available(iOS 16.1, *) {
@@ -246,11 +256,19 @@ final class ChatEngine: ObservableObject {
 
                 let reply: LLMReply
                 do {
+                    if dev.bool(forKey: "dev.noStream") {
+                        reply = try await LLMService.shared.chat(
+                            provider: p, key: key,
+                            system: sysPrompt,
+                            messages: history,
+                            tools: specs)
+                        st.busy = false
+                    } else {
                     reply = try await LLMService.shared.streamChat(
                         provider: p, key: key,
-                        system: Self.systemPrompt,
+                        system: sysPrompt,
                         messages: history,
-                        tools: ToolRunner.specs
+                        tools: specs
                     ) { text, reasoning in
                         guard !text.isEmpty || !reasoning.isEmpty else { return }
                         Task { @MainActor in
@@ -263,6 +281,7 @@ final class ChatEngine: ObservableObject {
                                     (st.messages[idx].reasoning ?? "") + reasoning
                             }
                         }
+                    }
                     }
                 } catch {
                     // 失败时把空占位收掉，避免留个空气泡
@@ -334,6 +353,7 @@ struct ChatView: View {
     @State private var voiceBase = ""
     @State private var showCamera = false
     @State private var showPrompts = false
+    @State private var quoted: ChatMessage?
     @State private var showModels = false
     @State private var pendingImage: Data?
     @State private var pendingFileText: String?
@@ -374,6 +394,14 @@ struct ChatView: View {
                                     }
                                 }
 
+                                if !m.text.isEmpty {
+                                    Button {
+                                        quoted = m
+                                    } label: {
+                                        Label("引用回复", systemImage: "quote.bubble")
+                                    }
+                                }
+
                                 if m.role == .assistant {
                                     Button {
                                         engine.regenerate(st)
@@ -408,7 +436,14 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .background {
-                if let img = wallpaper.image {
+                if wallpaper.style == "custom", let u = wallpaper.customFile {
+                    MediaWallpaper(url: u, dim: wallpaper.dim)
+                } else if wallpaper.style != "none",
+                   let st0 = LiveStyle(rawValue: wallpaper.style) {
+                    LiveWallpaper(style: st0,
+                                  intensity: 1.0 - wallpaper.dim * 0.5,
+                                  tint: wallpaper.accent)
+                } else if let img = wallpaper.image {
                     ZStack {
                         Image(uiImage: img)
                             .resizable()
@@ -625,6 +660,34 @@ struct ChatView: View {
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let q = quoted {
+                HStack(alignment: .top, spacing: 8) {
+                    RoundedRectangle(cornerRadius: 1.5)
+                        .fill(Color.accentColor.opacity(0.5))
+                        .frame(width: 3)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(q.role == .user ? "引用你的话" : "引用回复")
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.tint)
+                        Text(q.text)
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    Spacer(minLength: 0)
+                    Button {
+                        quoted = nil
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .font(.system(size: 14))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                }
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+            }
+
             if pendingImage != nil || pendingFileText != nil {
                 attachmentStrip
             }
@@ -697,6 +760,12 @@ struct ChatView: View {
                     return
                 }
                 focused = false
+                if let q = quoted {
+                    let snippet = String(q.text.prefix(200))
+                    engine.draft = "> " + snippet.replacingOccurrences(
+                        of: "\n", with: "\n> ") + "\n\n" + engine.draft
+                    quoted = nil
+                }
                 engine.send(st,
                             image: pendingImage,
                             fileText: pendingFileText,
