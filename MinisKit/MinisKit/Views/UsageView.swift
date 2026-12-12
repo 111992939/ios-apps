@@ -35,14 +35,14 @@ struct UsageView: View {
                 if byModel.isEmpty {
                     Text("还没有记录").foregroundStyle(.secondary)
                 }
-                ForEach(Array(byModel.enumerated()), id: \.offset) { _, item in
+                ForEach(byModel.map { ModelUsageRow(name: $0.0, usage: $0.1) }) { r in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(item.0).font(.system(size: 13, weight: .medium))
+                        Text(r.name).font(.system(size: 13, weight: .medium))
                         HStack(spacing: 10) {
-                            Text("入 \(fmt(item.1.prompt))")
-                            Text("出 \(fmt(item.1.completion))")
-                            if item.1.cached > 0 {
-                                Text("缓存 \(fmt(item.1.cached))")
+                            Text("入 \(fmt(r.usage.prompt))")
+                            Text("出 \(fmt(r.usage.completion))")
+                            if r.usage.cached > 0 {
+                                Text("缓存 \(fmt(r.usage.cached))")
                             }
                         }
                         .font(.system(size: 11, design: .monospaced))
@@ -77,4 +77,12 @@ struct UsageView: View {
                 .foregroundStyle(.secondary)
         }
     }
+}
+
+
+/// 按模型汇总的一行
+struct ModelUsageRow: Identifiable {
+    var id: String { name }
+    let name: String
+    let usage: Usage
 }
