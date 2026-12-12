@@ -39,7 +39,7 @@ enum LLMError: LocalizedError {
 actor LLMService {
     static let shared = LLMService()
 
-    private let session: URLSession = {
+    let session: URLSession = {
         let c = URLSessionConfiguration.default
         c.timeoutIntervalForRequest = 120
         c.timeoutIntervalForResource = 300
@@ -64,7 +64,7 @@ actor LLMService {
 
     // MARK: 工具 schema
 
-    private func schema(_ t: ToolSpec) -> [String: Any] {
+    func schema(_ t: ToolSpec) -> [String: Any] {
         ["type": "object",
          "properties": t.parameters,
          "required": t.required]
@@ -133,7 +133,7 @@ actor LLMService {
         return reply
     }
 
-    private func openAIMessages(_ system: String, _ msgs: [ChatMessage]) -> [[String: Any]] {
+    func openAIMessages(_ system: String, _ msgs: [ChatMessage]) -> [[String: Any]] {
         var out: [[String: Any]] = []
         if !system.isEmpty { out.append(["role": "system", "content": system]) }
         for m in msgs {

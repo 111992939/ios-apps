@@ -181,11 +181,39 @@ final class ChatEngine: ObservableObject {
             }
             st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
             do {
-                let reply = try await LLMService.shared.chat(
-                    provider: p, key: key,
-                    system: Self.systemPrompt,
-                    messages: st.messages,
-                    tools: ToolRunner.specs)
+                // 请求历史要在插占位之前取，否则会把占位自己也发出去
+                let history = st.messages
+                st.append(.assistant(""))
+                let idx = st.messages.count - 1
+                st.statusText = round == 0 ? "思考中…" : "工具轮次 \(round)…"
+
+                let reply: LLMReply
+                do {
+                    reply = try await LLMService.shared.streamChat(
+                        provider: p, key: key,
+                        system: Self.systemPrompt,
+                        messages: history,
+                        tools: ToolRunner.specs
+                    ) { text, reasoning in
+                        guard !text.isEmpty || !reasoning.isEmpty else { return }
+                        Task { @MainActor in
+                            guard idx < st.messages.count else { return }
+                            if !text.isEmpty {
+                                st.messages[idx].text += text
+                            }
+                            if !reasoning.isEmpty {
+                                st.messages[idx].reasoning =
+                                    (st.messages[idx].reasoning ?? "") + reasoning
+                            }
+                        }
+                    }
+                } catch {
+                    // 失败时把空占位收掉，避免留个空气泡
+                    if idx < st.messages.count, st.messages[idx].text.isEmpty {
+                        st.messages.remove(at: idx)
+                    }
+                    throw error
+                }
 
                 if !reply.usage.isEmpty {
                     TokenStats.shared.record(UsageEntry(
@@ -195,11 +223,15 @@ final class ChatEngine: ObservableObject {
                         cached: reply.usage.cached))
                 }
 
-                var am = ChatMessage(role: .assistant, text: reply.text)
-                am.toolCalls = reply.toolCalls
-                if !reply.reasoning.isEmpty { am.reasoning = reply.reasoning }
-                if !reply.text.isEmpty || !reply.toolCalls.isEmpty {
-                    st.append(am)
+                if idx < st.messages.count {
+                    st.messages[idx].text = reply.text
+                    st.messages[idx].reasoning = reply.reasoning.isEmpty ? nil : reply.reasoning
+                    st.messages[idx].toolCalls = reply.toolCalls
+                }
+
+                if reply.text.isEmpty && reply.toolCalls.isEmpty {
+                    if idx < st.messages.count { st.messages.remove(at: idx) }
+                    break
                 }
                 if reply.toolCalls.isEmpty { break }
 
