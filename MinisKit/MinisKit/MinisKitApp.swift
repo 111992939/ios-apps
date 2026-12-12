@@ -41,15 +41,6 @@ struct MinisKitApp: App {
     }
 
     /// 从「文件」App 或分享菜单打开 IPA / 证书
-    /// 开发者选项里的强制外观
-    private var devScheme: ColorScheme? {
-        switch UserDefaults.standard.integer(forKey: "dev.appearance") {
-        case 1: return .light
-        case 2: return .dark
-        default: return nil
-        }
-    }
-
     private func handleIncoming(_ url: URL) {
         // lumo://ask?q=要问的问题 —— 从快捷指令或别的 App 唤起
         if url.scheme?.lowercased() == "lumo" {
@@ -124,6 +115,15 @@ struct TabBarGlass: ViewModifier {
 }
 
 struct RootTabView: View {
+    /// 开发者选项里的强制外观
+    private var devScheme: ColorScheme? {
+        switch UserDefaults.standard.integer(forKey: "dev.appearance") {
+        case 1: return .light
+        case 2: return .dark
+        default: return nil
+        }
+    }
+
     @State private var tab = 0
     @StateObject private var browser = BrowserBus.shared
     @StateObject private var prefs = Prefs.shared
