@@ -13,6 +13,16 @@ struct ConversationListView: View {
     @State private var selecting = false
     @State private var picked = Set<UUID>()
     @State private var toast = ""
+    @State private var query = ""
+
+    private var filtered: [Conversation] {
+        let k = query.trimmingCharacters(in: .whitespaces).lowercased()
+        guard !k.isEmpty else { return st.conversations }
+        return st.conversations.filter { c in
+            c.title.lowercased().contains(k)
+            || c.messages.contains { $0.text.lowercased().contains(k) }
+        }
+    }
 
     var body: some View {
         NavigationStack {
@@ -38,7 +48,7 @@ struct ConversationListView: View {
                 }
 
                 Section {
-                    ForEach(st.conversations) { c in
+                    ForEach(filtered) { c in
                         if selecting {
                             content(c).tag(c.id)
                         } else {
@@ -70,6 +80,7 @@ struct ConversationListView: View {
             }
             .environment(\.editMode,
                          .constant(selecting ? EditMode.active : EditMode.inactive))
+            .searchable(text: $query, prompt: "搜对话内容")
             .navigationTitle(selecting ? "已选 \(picked.count)" : "对话")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -195,6 +206,13 @@ struct ConversationListView: View {
             st.duplicateConversation(c.id)
         } label: {
             Label("复制为新对话", systemImage: "arrow.triangle.branch")
+        }
+        Button {
+            if let u = ChatArchiveStore.exportMarkdown(c) {
+                ShareBus.shared.share(u)
+            }
+        } label: {
+            Label("导出为 Markdown", systemImage: "doc.plaintext")
         }
         Button {
             newName = c.title
