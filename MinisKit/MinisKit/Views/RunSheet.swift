@@ -19,92 +19,146 @@ struct RunSheet: View {
     @State private var stdin = ""
     @State private var showStdin = false
     @State private var running = false
+    @State private var finished = false
 
     private var ext: String { file.pathExtension.lowercased() }
 
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
+                // 输出区
                 ScrollViewReader { proxy in
                     ScrollView {
-                        Text(output.isEmpty ? "点下方「运行」开始" : output)
-                            .font(.system(size: 12, design: .monospaced))
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(12)
-                            .id("end")
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(output.isEmpty ? "点右下角「运行」开始" : output)
+                                .font(.system(size: 12, design: .monospaced))
+                                .lineSpacing(3)
+                                .textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.horizontal, 16)
+                                .padding(.top, 14)
+                                .padding(.bottom, 20)
+                            Color.clear.frame(height: 1).id("end")
+                        }
                     }
-                    .background(Color(red: 0.06, green: 0.07, blue: 0.09))
+                    .background(Color(red: 0.055, green: 0.063, blue: 0.086))
                     .onChange(of: output) { _, _ in
                         withAnimation { proxy.scrollTo("end", anchor: .bottom) }
                     }
                 }
 
-                Divider()
-
-                VStack(spacing: 8) {
-                    if ext != "sh" {
-                        HStack(spacing: 8) {
-                            Text("参数")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 32, alignment: .leading)
-                            TextField(ext == "py" ? "如 1+2*3" : "命令行参数", text: $args)
-                                .font(.system(size: 12, design: .monospaced))
-                                .textFieldStyle(.roundedBorder)
-                                .autocorrectionDisabled()
-                                .textInputAutocapitalization(.never)
-                        }
-                    }
-
-                    if showStdin {
-                        TextEditor(text: $stdin)
+                // 参数 + 运行
+                HStack(spacing: 10) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "text.append")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        TextField(ext == "py" ? "参数，如 1+2*3" : "命令行参数",
+                                  text: $args)
                             .font(.system(size: 12, design: .monospaced))
-                            .frame(height: 72)
-                            .padding(4)
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8)
-                                    .stroke(Color.secondary.opacity(0.28))
-                            }
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 8)
+                    .background(Color(.secondarySystemBackground),
+                                in: RoundedRectangle(cornerRadius: 10))
 
-                    HStack(spacing: 10) {
-                        if ext == "py" {
-                            Button(showStdin ? "收起标准输入" : "标准输入") {
-                                showStdin.toggle()
-                            }
-                            .buttonStyle(.bordered)
-                            .font(.footnote)
-                        }
-                        Spacer()
-                        Button {
-                            Task { await run() }
-                        } label: {
-                            Label(running ? "运行中" : "运行",
-                                  systemImage: running ? "hourglass" : "play.fill")
-                                .font(.footnote)
-                        }
-                        .buttonStyle(.borderedProminent)
-                        .disabled(running || ext == "html" || ext == "css" || ext == "md")
+                    Button {
+                        Task { await run() }
+                    } label: {
+                        Image(systemName: running ? "hourglass" : "play.fill")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .frame(width: 40, height: 36)
+                            .background(running ? Color.gray : Color.accentColor,
+                                        in: RoundedRectangle(cornerRadius: 10))
                     }
+                    .disabled(running || ext == "html" || ext == "css" || ext == "md")
                 }
-                .padding(12)
+                .padding(.horizontal, 14)
+                .padding(.top, 10)
+                .padding(.bottom, 8)
                 .background(.bar)
             }
             .navigationTitle(file.lastPathComponent)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    HStack(spacing: 5) {
+                        Circle()
+                            .fill(running ? Color.orange
+                                  : (finished ? Color.green : Color.secondary.opacity(0.4)))
+                            .frame(width: 6, height: 6)
+                        Text(running ? "运行中" : (finished ? "完成" : "待运行"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
+                    Menu {
+                        if ext == "py" {
+                            Button {
+                                showStdin = true
+                            } label: {
+                                Label("标准输入", systemImage: "keyboard")
+                            }
+                        }
+                        Button {
+                            UIPasteboard.general.string = output
+                        } label: {
+                            Label("复制输出", systemImage: "doc.on.doc")
+                        }
+                        Button {
+                            Task { await run() }
+                        } label: {
+                            Label("重新运行", systemImage: "arrow.clockwise")
+                        }
+                        Divider()
+                        Button("完成") { dismiss() }
+                    } label: {
+                        Image(systemName: "ellipsis.circle")
+                    }
                 }
             }
+            .sheet(isPresented: $showStdin) {
+                stdinSheet
+            }
             .task {
-                output = ""
+                guard output.isEmpty else { return }
                 await run()
             }
         }
+    }
+
+    private var stdinSheet: some View {
+        NavigationStack {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("喂给 input() 的内容，按行读取")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                TextEditor(text: $stdin)
+                    .font(.system(size: 13, design: .monospaced))
+                    .autocorrectionDisabled()
+                    .textInputAutocapitalization(.never)
+                    .padding(6)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8)
+                            .stroke(Color.secondary.opacity(0.25))
+                    }
+                Spacer(minLength: 0)
+            }
+            .padding(16)
+            .navigationTitle("标准输入")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { showStdin = false }
+                        .fontWeight(.medium)
+                }
+            }
+        }
+        .presentationDetents([.medium])
     }
 
     private func run() async {
@@ -113,6 +167,7 @@ struct RunSheet: View {
             return
         }
         running = true
+        finished = false
         output = "运行中…"
 
         let argv = args.split(separator: " ").map(String.init)
@@ -140,5 +195,6 @@ struct RunSheet: View {
 
         output = out.isEmpty ? "(无输出)" : out
         running = false
+        finished = true
     }
 }

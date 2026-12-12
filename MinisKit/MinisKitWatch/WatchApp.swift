@@ -35,6 +35,7 @@ struct WatchRoot: View {
 
 struct StatusBadge: View {
     @EnvironmentObject var link: WatchLink
+    var compact = false
 
     private var color: Color {
         if link.reachable { return .green }
@@ -44,15 +45,17 @@ struct StatusBadge: View {
 
     private var text: String {
         if link.reachable { return "手机已连接" }
-        if link.canDirect { return "直连 · \(link.active?.name ?? "")" }
+        if link.canDirect { return link.active?.name ?? "直连" }
         return "未同步密钥"
     }
 
     var body: some View {
         HStack(spacing: 4) {
-            Circle().fill(color).frame(width: 5, height: 5)
+            Circle()
+                .fill(color)
+                .frame(width: 5, height: 5)
             Text(text)
-                .font(.system(size: 10))
+                .font(.system(size: compact ? 9 : 10, weight: .medium))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
             Spacer(minLength: 0)
@@ -68,60 +71,109 @@ struct AskView: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 7) {
-                StatusBadge()
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    StatusBadge()
 
-                HStack(spacing: 5) {
-                    TextField("问点什么", text: $text)
-                        .focused($focused)
-                        .submitLabel(.send)
-                        .onSubmit { send() }
-                        .font(.system(size: 13))
-                    Button {
-                        send()
-                    } label: {
-                        Image(systemName: "arrow.up.circle.fill")
-                            .font(.system(size: 21))
+                    // 回答卡片
+                    if link.sending {
+                        HStack(spacing: 5) {
+                            ProgressView().scaleEffect(0.55)
+                            Text(link.reachable ? "手机处理中…" : "直连中…")
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 4)
+                    } else if !link.reply.isEmpty {
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(spacing: 4) {
+                                Image(systemName: "sparkles")
+                                    .font(.system(size: 8))
+                                Text(link.reachable ? "手机" : (link.active?.name ?? "直连"))
+                                    .font(.system(size: 9))
+                                Spacer(minLength: 0)
+                                Button {
+                                    link.reply = ""
+                                } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 9))
+                                        .foregroundStyle(.tertiary)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            .foregroundStyle(.tertiary)
+
+                            Text(link.reply)
+                                .font(.system(size: 12))
+                                .lineSpacing(1)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .padding(8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.white.opacity(0.07),
+                                    in: RoundedRectangle(cornerRadius: 10,
+                                                         style: .continuous))
+                        .id("reply")
                     }
-                    .buttonStyle(.plain)
-                    .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty || link.sending)
-                }
 
-                if link.sending {
+                    if let e = link.error {
+                        HStack(alignment: .top, spacing: 4) {
+                            Image(systemName: "exclamationmark.triangle.fill")
+                                .font(.system(size: 9))
+                            Text(e)
+                                .font(.system(size: 10))
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .foregroundStyle(.orange)
+                        .padding(7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.12),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    if link.providers.isEmpty && link.reply.isEmpty
+                        && link.error == nil && !link.sending {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text("还没有同步密钥")
+                                .font(.system(size: 10, weight: .medium))
+                            Text("手机 Lumo → 设置 → Apple Watch → 同步")
+                                .font(.system(size: 9))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .padding(7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(Color.orange.opacity(0.1),
+                                    in: RoundedRectangle(cornerRadius: 8))
+                    }
+
+                    // 输入
                     HStack(spacing: 5) {
-                        ProgressView().scaleEffect(0.6)
-                        Text(link.reachable ? "手机处理中…" : "直连中…")
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                        TextField("问点什么", text: $text)
+                            .focused($focused)
+                            .submitLabel(.send)
+                            .onSubmit { send() }
+                            .font(.system(size: 13))
+                        Button {
+                            send()
+                        } label: {
+                            Image(systemName: "arrow.up.circle.fill")
+                                .font(.system(size: 22))
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(text.trimmingCharacters(in: .whitespaces).isEmpty
+                                  || link.sending)
                     }
+                    .padding(.top, 2)
+                    .id("input")
                 }
-
-                if !link.reply.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(link.reply)
-                            .font(.system(size: 12))
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(7)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.gray.opacity(0.18), in: RoundedRectangle(cornerRadius: 8))
-                }
-
-                if let e = link.error {
-                    Text(e)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.red)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-
-                if link.providers.isEmpty && link.reply.isEmpty && link.error == nil {
-                    Text("在手机 Lumo → 设置 → Apple Watch → 同步密钥，手表就能单独用了")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                .padding(.horizontal, 2)
+            }
+            .onChange(of: link.reply) { _, v in
+                if !v.isEmpty {
+                    withAnimation { proxy.scrollTo("reply", anchor: .top) }
                 }
             }
-            .padding(.horizontal, 3)
         }
         .navigationTitle("Lumo")
     }
@@ -142,36 +194,67 @@ struct HistoryView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 6) {
                 if link.history.isEmpty {
-                    Text("还没有对话")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
+                    VStack(spacing: 6) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 20))
+                            .foregroundStyle(.tertiary)
+                        Text("还没有对话")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 20)
                 }
+
                 ForEach(link.history) { h in
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 4) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(alignment: .top, spacing: 3) {
+                            Text("Q")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.tint)
                             Text(h.q)
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(size: 11, weight: .medium))
                                 .lineLimit(2)
-                            Spacer(minLength: 2)
+                            Spacer(minLength: 0)
+                        }
+                        HStack(alignment: .top, spacing: 3) {
+                            Text("A")
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundStyle(.tertiary)
+                            Text(h.a)
+                                .font(.system(size: 10))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(4)
+                        }
+                        HStack(spacing: 4) {
                             Text(h.via)
                                 .font(.system(size: 8))
-                                .foregroundStyle(.tertiary)
+                            Text("·")
+                                .font(.system(size: 8))
+                            Text(HistoryView.fmt(h.at))
+                                .font(.system(size: 8))
+                            Spacer(minLength: 0)
                         }
-                        Text(h.a)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                            .lineLimit(4)
+                        .foregroundStyle(.tertiary)
                     }
-                    .padding(6)
+                    .padding(7)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .background(Color.gray.opacity(0.14), in: RoundedRectangle(cornerRadius: 7))
+                    .background(Color.white.opacity(0.055),
+                                in: RoundedRectangle(cornerRadius: 9,
+                                                     style: .continuous))
                 }
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 2)
         }
         .navigationTitle("历史")
+    }
+
+    static func fmt(_ d: Date) -> String {
+        let f = DateFormatter()
+        f.dateFormat = "HH:mm"
+        return f.string(from: d)
     }
 }
 
@@ -187,12 +270,18 @@ struct ModelsView: View {
                 StatusBadge()
 
                 if link.providers.isEmpty {
-                    Text("还没有同步模型")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                    Text("手机端 → 设置 → Apple Watch → 同步密钥到手表")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.tertiary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("还没有同步模型")
+                            .font(.system(size: 11))
+                            .foregroundStyle(.secondary)
+                        Text("手机 Lumo → 设置 → Apple Watch")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(8)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.orange.opacity(0.1),
+                                in: RoundedRectangle(cornerRadius: 8))
                 } else {
                     ForEach(link.providers) { p in
                         Button {
@@ -210,20 +299,30 @@ struct ModelsView: View {
                                 Spacer(minLength: 2)
                                 if link.active?.id == p.id {
                                     Image(systemName: "checkmark.circle.fill")
-                                        .font(.system(size: 11))
+                                        .font(.system(size: 12))
                                         .foregroundStyle(.tint)
                                 }
                             }
-                            .padding(.vertical, 2)
+                            .padding(7)
+                            .background(
+                                link.active?.id == p.id
+                                ? Color.accentColor.opacity(0.16)
+                                : Color.white.opacity(0.05),
+                                in: RoundedRectangle(cornerRadius: 9,
+                                                     style: .continuous))
                         }
                         .buttonStyle(.plain)
                     }
 
                     if let t = link.syncedAt {
-                        Text("同步于 " + Self.fmt(t))
-                            .font(.system(size: 9))
-                            .foregroundStyle(.tertiary)
-                            .padding(.top, 2)
+                        HStack(spacing: 3) {
+                            Image(systemName: "arrow.triangle.2.circlepath")
+                                .font(.system(size: 8))
+                            Text("同步于 " + ModelsView.fmt(t))
+                                .font(.system(size: 9))
+                        }
+                        .foregroundStyle(.tertiary)
+                        .padding(.top, 2)
                     }
 
                     Button(role: .destructive) {
@@ -232,9 +331,12 @@ struct ModelsView: View {
                         Text("清除同步数据")
                             .font(.system(size: 10))
                     }
+                    .buttonStyle(.plain)
+                    .foregroundStyle(.red.opacity(0.85))
+                    .padding(.top, 4)
                 }
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, 2)
         }
         .navigationTitle("模型")
         .alert("清除手表上的密钥？", isPresented: $confirmClear) {
