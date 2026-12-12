@@ -23,6 +23,14 @@ struct RunSheet: View {
 
     private var ext: String { file.pathExtension.lowercased() }
 
+    /// 程序里是否有 input()，有的话必须预填标准输入
+    private var source: String {
+        (try? String(contentsOf: file, encoding: .utf8)) ?? ""
+    }
+    private var needsInput: Bool {
+        source.contains("input(") || source.contains("sys.stdin")
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -50,6 +58,22 @@ struct RunSheet: View {
 
                 // 参数 + 运行
                 HStack(spacing: 10) {
+                    if ext == "py" {
+                        Button {
+                            showStdin = true
+                        } label: {
+                            Image(systemName: stdin.isEmpty ? "keyboard" : "keyboard.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(stdin.isEmpty
+                                                 ? Color.secondary
+                                                 : Color.accentColor)
+                                .frame(width: 40, height: 36)
+                                .background(Color(.secondarySystemBackground),
+                                            in: RoundedRectangle(cornerRadius: 10))
+                        }
+                        .buttonStyle(.plain)
+                    }
+
                     HStack(spacing: 6) {
                         Image(systemName: "text.append")
                             .font(.system(size: 12))
@@ -127,6 +151,10 @@ struct RunSheet: View {
             }
             .task {
                 guard output.isEmpty else { return }
+                if needsInput && stdin.isEmpty {
+                    output = "这个程序会读取输入（input）。\n\n先在右上角菜单 →「标准输入」里按行填好，再点运行。\n否则 input() 会立刻读到结尾，程序就结束了。"
+                    return
+                }
                 await run()
             }
         }
@@ -163,6 +191,11 @@ struct RunSheet: View {
     }
 
     private func run() async {
+        if ext == "py" && needsInput && stdin.isEmpty {
+            showStdin = true
+            output = "先填「标准输入」，然后点运行。"
+            return
+        }
         guard let code = try? String(contentsOf: file, encoding: .utf8) else {
             output = "无法读取 \(file.lastPathComponent)"
             return
