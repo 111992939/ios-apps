@@ -154,8 +154,13 @@ final class ChatEngine: ObservableObject {
         guard st.messages.count > limit else { return }
 
         let keep = 24
-        let tail = Array(st.messages.suffix(keep))
-        let dropped = st.messages.count - keep
+        var tail = Array(st.messages.suffix(keep))
+        // 不能把工具组切开：开头若是 tool 消息，说明它的 assistant 被裁掉了，
+        // 留着会变成孤儿，服务端直接 400
+        while let first = tail.first, first.role == .tool {
+            tail.removeFirst()
+        }
+        let dropped = st.messages.count - tail.count
         var compacted: [ChatMessage] = [
             .system("（为节省 token，已省略较早的 \(dropped) 条消息）")
         ]

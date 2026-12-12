@@ -74,6 +74,15 @@ actor LLMService {
 
         while i < input.count {
             let m = input[i]
+
+            // tool 消息只能由前面的 assistant(tool_calls) 带进来。
+            // 走到这里说明它是孤儿（历史被裁剪、消息被删），直接丢弃，
+            // 否则服务端会以 400 拒绝整个请求。
+            if m.role == .tool {
+                i += 1
+                continue
+            }
+
             out.append(m)
 
             guard m.role == .assistant, !m.toolCalls.isEmpty else {

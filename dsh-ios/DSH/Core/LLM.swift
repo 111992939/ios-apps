@@ -70,6 +70,13 @@ actor LLMService {
         var i = 0
         while i < input.count {
             let m = input[i]
+
+            // 孤儿 tool 消息（前面的 assistant 已被裁掉）直接丢弃
+            if m.role == .tool {
+                i += 1
+                continue
+            }
+
             out.append(m)
             guard m.role == .assistant, !m.toolCalls.isEmpty else {
                 i += 1
