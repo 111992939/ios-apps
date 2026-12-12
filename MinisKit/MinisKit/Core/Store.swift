@@ -232,7 +232,7 @@ final class AppState: ObservableObject {
             conversations = [c]
             currentID = c.id
             messages = []
-        } else if let cur = currentID, set.contains(cur) {
+        } else if set.contains(currentID) {
             currentID = conversations[0].id
             messages = conversations[0].messages
         }
