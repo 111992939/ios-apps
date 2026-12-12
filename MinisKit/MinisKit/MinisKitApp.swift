@@ -42,6 +42,18 @@ struct MinisKitApp: App {
 
     /// 从「文件」App 或分享菜单打开 IPA / 证书
     private func handleIncoming(_ url: URL) {
+        // lumo://ask?q=要问的问题 —— 从快捷指令或别的 App 唤起
+        if url.scheme?.lowercased() == "lumo" {
+            let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+            let q = comps?.queryItems?.first(where: { $0.name == "q" })?.value
+            if let q, !q.isEmpty {
+                Task { @MainActor in
+                    ChatEngine.shared.draft = q
+                }
+            }
+            return
+        }
+
         let ext = url.pathExtension.lowercased()
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
