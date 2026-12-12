@@ -12,6 +12,8 @@ extension LLMService {
 
         guard !key.isEmpty else { throw LLMError.noKey }
 
+        let p = LLMService.applyDevOverrides(p)
+
         // 非 OpenAI 兼容的协议暂时整段返回，行为不变
         guard p.kind == .openAI else {
             let r = try await chat(provider: p, key: key, system: system,
