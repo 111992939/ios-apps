@@ -118,7 +118,7 @@ struct MarkdownView: View {
             }
 
             // 有序列表
-            if let _ = trimmed.firstMatchOrderedMarker() {
+            if trimmed.firstMatchOrderedMarker() {
                 var items: [String] = []
                 while i < lines.count {
                     let l = lines[i].trimmingCharacters(in: .whitespaces)
@@ -143,7 +143,7 @@ struct MarkdownView: View {
                 if l.isEmpty { break }
                 if l.hasPrefix("```") || l.hasPrefix("#") || l.hasPrefix(">")
                     || l.hasPrefix("|") || l.hasPrefix("- ") || l.hasPrefix("* ")
-                    || l.firstMatchOrderedMarker() != nil || l == "---" { break }
+                    || l.firstMatchOrderedMarker() || l == "---" { break }
                 para.append(l)
                 i += 1
             }
