@@ -5,6 +5,8 @@ import SwiftUI
 struct MarkdownView: View {
     let text: String
     var fontSize: CGFloat = 15
+    /// 背景是深色时传浅色，保证可读
+    var textColor: Color = .primary
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -167,6 +169,7 @@ struct MarkdownView: View {
                 .font(.system(size: level == 1 ? fontSize + 6
                               : level == 2 ? fontSize + 3 : fontSize + 1,
                               weight: .semibold))
+                .foregroundStyle(textColor)
                 .padding(.top, 2)
 
         case .bullet(let items):
@@ -178,6 +181,7 @@ struct MarkdownView: View {
                             .foregroundStyle(.secondary)
                         Text(inline(it))
                             .font(.system(size: fontSize))
+                            .foregroundStyle(textColor)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -240,6 +244,7 @@ struct MarkdownView: View {
         case .paragraph(let t):
             Text(inline(t))
                 .font(.system(size: fontSize))
+                .foregroundStyle(textColor)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
