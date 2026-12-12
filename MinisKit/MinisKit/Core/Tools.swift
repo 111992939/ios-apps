@@ -167,6 +167,11 @@ actor ToolRunner {
                               "max_chars": ["type": "integer", "description": "默认 8000"]],
                  required: ["url"]),
 
+        ToolSpec(name: "weather",
+                 description: "查某个城市当前天气和未来三天预报。不需要 API Key。",
+                 parameters: ["city": ["type": "string", "description": "城市名，中英文都行，如 北京 或 Tokyo"]],
+                 required: ["city"]),
+
         ToolSpec(name: "plugin_write",
                  description: "创建或更新一个本地插件，装好后立刻可用。插件是 JSON，每个工具用 JavaScript 实现，脚本里可用 args / httpGet / httpPost / log。用户说「你自己写个插件」时用它。",
                  parameters: ["json": ["type": "string", "description": "完整插件 JSON，形如 {\"name\":\"天气\",\"tools\":[{\"name\":\"weather_now\",\"description\":\"查天气\",\"params\":{\"city\":\"string: 城市\"},\"required\":[\"city\"],\"script\":\"return httpGet(\\\"https://...\\\");\"}]}"]],
@@ -392,6 +397,9 @@ actor ToolRunner {
 
         case "web_read":
             return await webRead(args)
+
+        case "weather":
+            return await weatherLookup(args["city"] as? String ?? "")
 
         case "plugin_write":
             let json = args["json"] as? String ?? ""
@@ -891,6 +899,52 @@ actor ToolRunner {
             let secs = String(format: "%.0f", $0.elapsed)
             return "\($0.id.uuidString.prefix(8))  \($0.state.rawValue)  \(secs)s  \($0.title)"
         }.joined(separator: "\n")
+    }
+
+    // MARK: 天气
+
+    private func weatherLookup(_ city: String) async -> String {
+        let c = city.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !c.isEmpty else { return "error: 缺少 city" }
+        let enc = c.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? c
+        guard let u = URL(string: "https://wttr.in/\(enc)?format=j1&lang=zh") else {
+            return "error: 地址无效"
+        }
+        var req = URLRequest(url: u)
+        req.timeoutInterval = 20
+        req.setValue("curl/8.4.0", forHTTPHeaderField: "User-Agent")
+
+        guard let (d, _) = try? await URLSession.shared.data(for: req),
+              let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any]
+        else { return "error: 天气服务暂时不可用，稍后再试" }
+
+        var out: [String] = []
+        if let cur = (obj["current_condition"] as? [[String: Any]])?.first {
+            let temp = cur["temp_C"] as? String ?? "?"
+            let feels = cur["FeelsLikeC"] as? String ?? "?"
+            let desc = ((cur["lang_zh"] as? [[String: Any]])?.first?["value"] as? String)
+                ?? ((cur["weatherDesc"] as? [[String: Any]])?.first?["value"] as? String)
+                ?? ""
+            let hum = cur["humidity"] as? String ?? "?"
+            let wind = cur["windspeedKmph"] as? String ?? "?"
+            out.append("\(c) 现在：\(desc) \(temp)°C（体感 \(feels)°C）")
+            out.append("湿度 \(hum)% · 风速 \(wind) km/h")
+        }
+
+        if let days = obj["weather"] as? [[String: Any]] {
+            out.append("")
+            for d0 in days.prefix(3) {
+                let date = d0["date"] as? String ?? ""
+                let maxT = d0["maxtempC"] as? String ?? "?"
+                let minT = d0["mintempC"] as? String ?? "?"
+                let hourly = d0["hourly"] as? [[String: Any]] ?? []
+                let desc = ((hourly.first?["lang_zh"] as? [[String: Any]])?.first?["value"] as? String)
+                    ?? ((hourly.first?["weatherDesc"] as? [[String: Any]])?.first?["value"] as? String)
+                    ?? ""
+                out.append("\(date)  \(desc)  \(minT)~ \(maxT)°C")
+            }
+        }
+        return out.isEmpty ? "没查到 \(c) 的天气" : out.joined(separator: "\n")
     }
 
     // MARK: 其他
