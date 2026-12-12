@@ -165,7 +165,12 @@ actor ToolRunner {
                  description: "抓取网页并返回去掉标签后的正文（最多 8000 字）。用于阅读文章、文档、搜索结果。",
                  parameters: ["url": ["type": "string"],
                               "max_chars": ["type": "integer", "description": "默认 8000"]],
-                 required: ["url"])
+                 required: ["url"]),
+
+        ToolSpec(name: "plugin_write",
+                 description: "创建或更新一个本地插件，装好后立刻可用。插件是 JSON，每个工具用 JavaScript 实现，脚本里可用 args / httpGet / httpPost / log。用户说「你自己写个插件」时用它。",
+                 parameters: ["json": ["type": "string", "description": "完整插件 JSON，形如 {\"name\":\"天气\",\"tools\":[{\"name\":\"weather_now\",\"description\":\"查天气\",\"params\":{\"city\":\"string: 城市\"},\"required\":[\"city\"],\"script\":\"return httpGet(\\\"https://...\\\");\"}]}"]],
+                 required: ["json"])
     ]
 
     /// 全部工具 = 基础 + 记忆 + 技能 + 系统 + 安装 + 提问 + 插件
@@ -299,6 +304,15 @@ actor ToolRunner {
             guard let s = s else { return "error: 没有技能「\(n)」" }
             return "# 技能 \(s.name)\n\(s.desc)\n\n\(s.body)"
 
+        case "skill_write":
+            let n = args["name"] as? String ?? ""
+            let d = args["description"] as? String ?? ""
+            let b = args["body"] as? String ?? ""
+            guard !n.isEmpty, !b.isEmpty else { return "error: 缺少 name 或 body" }
+            return await MainActor.run {
+                SkillStore.shared.save(name: n, desc: d, body: b)
+            }
+
         // MARK: 系统能力
 
         case "calendar_list":
@@ -359,6 +373,14 @@ actor ToolRunner {
         case "open_url":
             let u = args["url"] as? String ?? ""
             guard !u.isEmpty else { return "error: 缺少 url" }
+
+            // 先当工作区文件找：AI 常写 work/index.html 这种相对路径
+            let local = resolve(u)
+            if FileManager.default.fileExists(atPath: local.path) {
+                await MainActor.run { BrowserBus.shared.openFile(local) }
+                return "已打开本地文件：\(u)"
+            }
+
             let allow = await MainActor.run {
                 UserDefaults.standard.object(forKey: "pref.autoWeb") as? Bool ?? true
             }
@@ -370,6 +392,18 @@ actor ToolRunner {
 
         case "web_read":
             return await webRead(args)
+
+        case "plugin_write":
+            let json = args["json"] as? String ?? ""
+            guard !json.isEmpty else { return "error: 缺少 json" }
+            guard let data = json.data(using: .utf8),
+                  let p = try? JSONDecoder().decode(Plugin.self, from: data) else {
+                return "error: JSON 解析失败。需要 name 和 tools 数组，每个 tool 要有 name / script"
+            }
+            guard !p.tools.isEmpty else { return "error: 插件里没有工具" }
+            await MainActor.run { PluginStore.shared.save(p) }
+            return "已保存插件「\(p.name)」，包含 \(p.tools.count) 个工具"
+
 
         case "browser_navigate":
             return await BrowserBus.shared.navigate(args["url"] as? String ?? "")
