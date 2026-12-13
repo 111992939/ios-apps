@@ -76,7 +76,22 @@ enum PromptLibrary {
                        text: "把这件事拆成可执行的步骤，按顺序列出来，每步说明用什么工具："),
         PromptTemplate(icon: "lightbulb", title: "给方案",
                        hint: "列 3 个思路再推荐",
-                       text: "给这件事 3 个不同思路，比较优缺点，然后推荐一个并说明理由：")
+                       text: "给这件事 3 个不同思路，比较优缺点，然后推荐一个并说明理由："),
+        PromptTemplate(icon: "envelope", title: "写邮件",
+                       hint: "正式、得体、有礼貌",
+                       text: "帮我写一封邮件，语气得体，结构清晰，开头点明来意、中间说清楚、结尾给出下一步：\n\n"),
+        PromptTemplate(icon: "doc.text", title: "写周报",
+                       hint: "做了什么 + 进展 + 下周计划",
+                       text: "把下面这些整理成一份周报，分三块：本周完成、当前进展、下周计划。语气简洁务实：\n\n"),
+        PromptTemplate(icon: "bubble.left.and.bubble.right", title: "朋友圈文案",
+                       hint: "自然不油腻",
+                       text: "帮我写一条朋友圈文案，口语化、不油腻、不堆砌形容词，可以带一点具体细节：\n\n"),
+        PromptTemplate(icon: "textformat.size", title: "起标题",
+                       hint: "给 5 个备选",
+                       text: "给下面这段内容起 5 个标题，风格各不相同（直白、悬念、数字、提问、口语）：\n\n"),
+        PromptTemplate(icon: "curlybraces", title: "解释代码",
+                       hint: "逐行说人话",
+                       text: "解释下面这段代码在干什么，逐段说人话，最后指出可能的坑：\n\n")
     ]
 }
 
