@@ -78,6 +78,8 @@ struct ChatMessage: Identifiable, Equatable, Codable {
     var imageData: Data? = nil
     /// 模型这次的思考过程（仅展示，不参与上下文）
     var reasoning: String? = nil
+    /// 发送时间（可选，兼容旧数据）
+    var at: Date? = nil
     /// 用户附带的文本文件内容
     var fileText: String? = nil
     var fileName: String? = nil
