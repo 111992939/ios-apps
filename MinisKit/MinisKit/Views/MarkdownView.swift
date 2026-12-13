@@ -204,11 +204,11 @@ struct MarkdownView: View {
         case .quote(let t):
             HStack(alignment: .top, spacing: 8) {
                 RoundedRectangle(cornerRadius: 1.5)
-                    .fill(Color.secondary.opacity(0.35))
+                    .fill(Color.secondary.opacity(0.65))
                     .frame(width: 3)
                 Text(inline(t))
                     .font(.system(size: fontSize - 1))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(textColor.opacity(0.85))
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(.vertical, 2)
