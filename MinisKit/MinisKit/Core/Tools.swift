@@ -187,7 +187,11 @@ actor ToolRunner {
         all += installSpecs
         all.append(askSpec)
         all += PluginRegistry.specs
-        return all
+
+        // 去重：同名的只保留第一个（内置优先）。
+        // 服务端要求工具名唯一，插件里出现同名会直接把整个请求判 400。
+        var seen = Set<String>()
+        return all.filter { seen.insert($0.name).inserted }
     }
 
     // MARK: 带超时的执行
