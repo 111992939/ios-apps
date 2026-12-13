@@ -26,6 +26,7 @@ struct MinisKitApp: App {
             RootTabView()
                 .environmentObject(ai)
                 .environmentObject(sideload)
+                .environmentObject(ThemeStore.shared)
                 .tint(.accentColor)
                 .onChange(of: phase) { _, p in
                     if p == .active {
@@ -130,6 +131,7 @@ struct RootTabView: View {
     @StateObject private var ask = AskBus.shared
     @StateObject private var share = ShareBus.shared
     @StateObject private var wallpaper = Wallpaper.shared
+    @StateObject private var theme = ThemeStore.shared
 
     enum ActiveSheet: Identifiable {
         case ask(AskBus.Question)
