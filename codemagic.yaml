@@ -21,6 +21,21 @@ workflows:
           brew install xcodegen || true
           xcodegen --version
 
+      - name: Fetch custom font
+        script: |
+          set -e
+          cd MinisKit
+          mkdir -p MinisKit/Resources/fonts
+          F=MinisKit/Resources/fonts/SourceHanSansSC-Regular.otf
+          if [ ! -f "$F" ]; then
+            curl -sL --retry 3 --max-time 300 -o "$F" \
+              https://cdn.jsdelivr.net/gh/adobe-fonts/source-han-sans@release/OTF/SimplifiedChinese/SourceHanSansSC-Regular.otf
+          fi
+          ls -lh "$F"
+          SZ=$(stat -f%z "$F")
+          echo "font size: $SZ"
+          test "$SZ" -gt 5000000
+
       - name: Generate Xcode project
         script: |
           cd MinisKit
