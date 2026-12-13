@@ -358,6 +358,8 @@ struct ChatView: View {
     @ObservedObject private var browser = BrowserBus.shared
     @ObservedObject private var wallpaper = Wallpaper.shared
     @ObservedObject private var voice = VoiceInput.shared
+    @EnvironmentObject private var themeStore: ThemeStore
+    private var theme: ThemeStyle { themeStore.style }
     @State private var voiceBase = ""
     @State private var showCamera = false
     @State private var showPrompts = false
@@ -691,15 +693,15 @@ struct ChatView: View {
             if let q = quoted {
                 HStack(alignment: .top, spacing: 8) {
                     RoundedRectangle(cornerRadius: 1.5)
-                        .fill(Color.accentColor.opacity(0.5))
+                        .fill(Color.accentColor)
                         .frame(width: 3)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(q.role == .user ? "引用你的话" : "引用回复")
                             .font(.system(size: 10, weight: .medium))
                             .foregroundStyle(.tint)
                         Text(q.text)
-                            .font(.system(size: 11))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(primaryText)
                             .lineLimit(2)
                     }
                     Spacer(minLength: 0)
@@ -757,10 +759,21 @@ struct ChatView: View {
             TextField("问点什么…", text: $engine.draft, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($focused)
+                .font(theme.mono ? .system(size: 15, design: .monospaced)
+                                 : .system(size: 15))
                 .padding(.horizontal, 12)
                 .padding(.vertical, 9)
                 .background(Color(.secondarySystemBackground),
-                            in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            in: RoundedRectangle(cornerRadius: theme.inputRadius,
+                                                 style: .continuous))
+                .overlay {
+                    if theme.borderWidth > 0 {
+                        RoundedRectangle(cornerRadius: theme.inputRadius,
+                                         style: .continuous)
+                            .strokeBorder(Color.secondary.opacity(0.4),
+                                          lineWidth: theme.borderWidth)
+                    }
+                }
 
             Button {
                 if voice.recording {
@@ -802,14 +815,31 @@ struct ChatView: View {
                 pendingFileText = nil
                 pendingFileName = nil
             } label: {
-                Image(systemName: st.busy ? "stop.circle.fill"
-                                           : "arrow.up.circle.fill")
-                    .font(.system(size: 31))
-                    .foregroundStyle(st.busy ? Color.red
-                                             : (canSend ? Color.accentColor
-                                                        : Color(.tertiaryLabel)))
+                Group {
+                    if theme.bevel || theme.mono {
+                        // 方正主题用方块按钮
+                        Image(systemName: st.busy ? "stop.fill" : "arrow.up")
+                            .font(.system(size: 15, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: 34, height: 34)
+                            .background(st.busy ? Color.red : theme.accent,
+                                        in: RoundedRectangle(cornerRadius: theme.buttonRadius))
+                    } else {
+                        Image(systemName: st.busy ? "stop.circle.fill"
+                                                   : "arrow.up.circle.fill")
+                            .font(.system(size: 31))
+                            .foregroundStyle(st.busy ? Color.red
+                                                     : (canSend ? theme.accent
+                                                                : Color(.tertiaryLabel)))
+                    }
+                }
             }
             .disabled(!canSend && !st.busy)
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.6).onEnded { _ in
+                    if !st.busy { engine.draft = "" }
+                }
+            )
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 8)
@@ -1122,6 +1152,8 @@ struct MessageRow: View {
     var rowTextColor: Color = .primary
     var rowSubColor: Color = .secondary
     var onDark: Bool = false
+    @EnvironmentObject private var themeStore: ThemeStore
+    private var theme: ThemeStyle { themeStore.style }
     @State private var expanded = false
     @State private var speaking = false
 
@@ -1147,17 +1179,20 @@ struct MessageRow: View {
                     .padding(.horizontal, 8).padding(.vertical, 4)
                     .background(.white.opacity(0.16), in: Capsule())
                 }
-                MarkdownView(text: msg.text, fontSize: font)
-                    .foregroundStyle(.white)
+                MarkdownView(text: msg.text, fontSize: font,
+                             textColor: .white)
                     .padding(.horizontal, 14)
                     .padding(.vertical, 10)
                     .background(
-                        LinearGradient(
-                            colors: [Color.accentColor,
-                                     Color.accentColor.opacity(0.82)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 17, style: .continuous))
+                        theme.userBG,
+                        in: RoundedRectangle(cornerRadius: theme.bubbleRadius,
+                                             style: .continuous))
+                    .overlay {
+                        if theme.bevel {
+                            RoundedRectangle(cornerRadius: theme.bubbleRadius)
+                                .strokeBorder(Color.white.opacity(0.35), lineWidth: 1)
+                        }
+                    }
                     .textSelection(.enabled)
             }
 
@@ -1219,54 +1254,50 @@ struct MessageRow: View {
                 }
 
                 if !msg.text.isEmpty {
-                    HStack(spacing: 14) {
-                        Button {
+                    HStack(spacing: 18) {
+                        actionChip("复制", "doc.on.doc") {
                             UIPasteboard.general.string = msg.text
-                        } label: {
-                            Image(systemName: "doc.on.doc")
                         }
-                        Button {
+                        actionChip("重试", "arrow.clockwise") {
                             onRetry?(msg)
-                        } label: {
-                            Image(systemName: "arrow.clockwise")
                         }
-                        Button {
+                        actionChip("引用", "quote.bubble") {
                             onQuote?(msg)
-                        } label: {
-                            Image(systemName: "quote.bubble")
                         }
-                        Button {
+                        actionChip(speaking ? "停止" : "朗读",
+                                   speaking ? "speaker.slash.fill" : "speaker.wave.2.fill") {
                             if speaking {
                                 Speech.shared.stop()
                                 speaking = false
                             } else {
                                 Speech.shared.say(msg.text)
                                 speaking = true
-                                DispatchQueue.main.asyncAfter(
-                                    deadline: .now() + 3) { speaking = false }
                             }
-                        } label: {
-                            Image(systemName: speaking ? "speaker.wave.3.fill"
-                                                       : "speaker.wave.2")
                         }
-                        Button {
+                        actionChip("分享", "square.and.arrow.up") {
                             let md = "# 回复\n\n" + msg.text
                             let u = FileManager.default.temporaryDirectory
                                 .appendingPathComponent("reply-\(Int(Date().timeIntervalSince1970)).md")
                             try? md.write(to: u, atomically: true, encoding: .utf8)
                             ShareBus.shared.share(u)
-                        } label: {
-                            Image(systemName: "square.and.arrow.up")
                         }
-                        Spacer()
+                        Spacer(minLength: 0)
+                        if let at = msg.at {
+                            Text(at, style: .time)
+                                .font(.system(size: 10))
+                                .foregroundStyle(rowSubColor.opacity(0.7))
+                        }
                     }
-                    .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
-                    .padding(.top, 1)
+                    .padding(.top, 4)
                 }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
+            .background(theme.bubbleBG,
+                        in: RoundedRectangle(cornerRadius: theme.bubbleRadius,
+                                             style: .continuous))
 
         case .tool:
             HStack(alignment: .top, spacing: 8) {
@@ -1303,9 +1334,24 @@ struct MessageRow: View {
             Text(msg.text).font(.caption2).foregroundStyle(.tertiary)
         }
     }
-}
 
-// MARK: - 思考过程气泡
+    /// 图标 + 文字的小按钮，比纯图标好按也好认
+    private func actionChip(_ label: String, _ icon: String,
+                            _ tap: @escaping () -> Void) -> some View {
+        Button(action: tap) {
+            HStack(spacing: 3) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .medium))
+                Text(label)
+                    .font(.system(size: 11.5, weight: .medium))
+            }
+            .foregroundStyle(rowSubColor)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 /// 模型的思考内容，默认折叠，点开看全文
 struct ReasoningBubble: View {
