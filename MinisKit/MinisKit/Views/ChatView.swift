@@ -514,6 +514,11 @@ struct ChatView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
+                        st.newConversation()
+                    } label: {
+                        Label("新建对话", systemImage: "square.and.pencil")
+                    }
+                    Button {
                         let r = st.repairCurrentMessages()
                         st.append(.system("已清理 \(r.tools) 条工具消息、\(r.calls) 个工具调用，现在可以继续提问"))
                     } label: {
@@ -677,6 +682,10 @@ struct ChatView: View {
 
     // MARK: 输入栏
 
+    private var phrases: [Phrase] {
+        Array(PersonalStore.shared.phrases.prefix(6))
+    }
+
     /// 背景是深色时要换成浅色文字，否则看不清
     private var onDark: Bool {
         if wallpaper.style == "custom" { return true }
@@ -690,6 +699,30 @@ struct ChatView: View {
 
     private var inputBar: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if !phrases.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(phrases) { p in
+                            Button {
+                                engine.draft = p.text
+                                PersonalStore.shared.bumpPhrase(p.id)
+                                focused = true
+                            } label: {
+                                Text(p.title)
+                                    .font(.system(size: 11.5, weight: .medium))
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Color(.secondarySystemBackground),
+                                                in: Capsule())
+                                    .foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .padding(.top, 6)
+            }
             if let q = quoted {
                 HStack(alignment: .top, spacing: 8) {
                     RoundedRectangle(cornerRadius: 1.5)
@@ -1273,6 +1306,11 @@ struct MessageRow: View {
                                 Speech.shared.say(msg.text)
                                 speaking = true
                             }
+                        }
+                        actionChip("收藏", "bookmark") {
+                            let title = st.conversations.first { $0.id == st.currentID }?.title
+                                ?? "对话"
+                            PersonalStore.shared.addBookmark(msg.text, from: title)
                         }
                         actionChip("分享", "square.and.arrow.up") {
                             let md = "# 回复\n\n" + msg.text
