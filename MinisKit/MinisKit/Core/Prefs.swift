@@ -81,6 +81,7 @@ final class Prefs: ObservableObject {
 struct PreferencesView: View {
     @ObservedObject private var prefs = Prefs.shared
     @ObservedObject private var wallpaper = Wallpaper.shared
+    @ObservedObject private var themeStore = ThemeStore.shared
     @State private var wallItem: PhotosPickerItem?
     @EnvironmentObject private var ai: AppState
     @EnvironmentObject private var sideload: SideloadStore
@@ -92,6 +93,18 @@ struct PreferencesView: View {
     var body: some View {
         Form {
             Section("主题") {
+                Picker("界面主题", selection: Binding(
+                    get: { themeStore.theme },
+                    set: { themeStore.theme = $0 }
+                )) {
+                    ForEach(AppTheme.allCases) { t in
+                        VStack(alignment: .leading) {
+                            Text(t.label)
+                            Text(t.hint).font(.caption2)
+                        }.tag(t)
+                    }
+                }
+
                 Picker("外观", selection: $prefs.appearance) {
                     Text("跟随系统").tag(0)
                     Text("浅色").tag(1)
