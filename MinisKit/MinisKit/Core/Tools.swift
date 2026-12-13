@@ -186,6 +186,7 @@ actor ToolRunner {
         all += systemSpecs
         all += installSpecs
         all.append(askSpec)
+        all += utilSpecs
         all += PluginRegistry.specs
 
         // 去重：同名的只保留第一个（内置优先）。
@@ -217,6 +218,9 @@ actor ToolRunner {
     func run(name: String, arguments: String) async -> String {
         let args = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8)))
             as? [String: Any] ?? [:]
+
+        // 本地小工具优先
+        if let r = await runUtil(name, args) { return r }
 
         switch name {
         case "console_exec":
