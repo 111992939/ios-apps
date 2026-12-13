@@ -31,6 +31,8 @@ targets:
         type: folder
       - path: MinisKit/Resources/washm
         type: folder
+      - path: MinisKit/Resources/fonts
+        type: folder
       - path: Shared/LumoActivity.swift
     settings:
       base:
@@ -57,6 +59,7 @@ targets:
       - sdk: CoreLocation.framework
       - sdk: AVFoundation.framework
       - sdk: Speech.framework
+      - sdk: CoreImage.framework
       - sdk: Network.framework
       - sdk: BackgroundTasks.framework
       - sdk: UniformTypeIdentifiers.framework
