@@ -390,7 +390,13 @@ struct ChatView: View {
                             onQuote: { q in quoted = q },
                             rowTextColor: primaryText,
                             rowSubColor: secondaryText,
-                            onDark: onDark
+                            onDark: onDark,
+                            onBookmark: { m in
+                                let title = st.conversations.first {
+                                    $0.id == st.currentID
+                                }?.title ?? "对话"
+                                PersonalStore.shared.addBookmark(m.text, from: title)
+                            }
                         )
                         .id(m.id)
                             .contextMenu {
@@ -1185,6 +1191,7 @@ struct MessageRow: View {
     var rowTextColor: Color = .primary
     var rowSubColor: Color = .secondary
     var onDark: Bool = false
+    var onBookmark: ((ChatMessage) -> Void)? = nil
     @EnvironmentObject private var themeStore: ThemeStore
     private var theme: ThemeStyle { themeStore.style }
     @State private var expanded = false
@@ -1308,9 +1315,7 @@ struct MessageRow: View {
                             }
                         }
                         actionChip("收藏", "bookmark") {
-                            let title = st.conversations.first { $0.id == st.currentID }?.title
-                                ?? "对话"
-                            PersonalStore.shared.addBookmark(msg.text, from: title)
+                            onBookmark?(msg)
                         }
                         actionChip("分享", "square.and.arrow.up") {
                             let md = "# 回复\n\n" + msg.text
