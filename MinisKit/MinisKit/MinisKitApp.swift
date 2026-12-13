@@ -262,6 +262,9 @@ struct SettingsHubView: View {
             }
 
             Section("扩展") {
+                navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
+                    PersonalView()
+                }
                 navRow("chart.bar.fill", .green, "用量统计", nil) {
                     UsageView()
                 }
