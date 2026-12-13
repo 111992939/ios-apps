@@ -159,6 +159,10 @@
             </dict>
         </dict>
     </array>
+    <key>UIAppFonts</key>
+    <array>
+        <string>SourceHanSansSC-Regular.otf</string>
+    </array>
     <key>NSSupportsLiveActivities</key>
     <true/>
     <key>NSSupportsLiveActivitiesFrequentUpdates</key>
