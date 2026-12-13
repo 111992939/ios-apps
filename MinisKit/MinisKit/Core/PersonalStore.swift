@@ -93,7 +93,7 @@ final class PersonalStore: ObservableObject {
            let v = try? JSONDecoder().decode([Habit].self, from: x) { habits = v }
     }
 
-    private func save(_ v: Any, _ key: String) {
+    private func save<T: Encodable>(_ v: T, _ key: String) {
         if let d = try? JSONEncoder().encode(v) {
             UserDefaults.standard.set(d, forKey: key)
         }
@@ -148,7 +148,8 @@ final class PersonalStore: ObservableObject {
 
     // MARK: 日记
 
-    private var todayKey: String {
+    /// 今天的日期键
+    var todayKey: String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Date())
