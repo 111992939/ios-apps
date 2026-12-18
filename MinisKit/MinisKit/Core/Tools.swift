@@ -172,6 +172,11 @@ actor ToolRunner {
                  parameters: ["city": ["type": "string", "description": "城市名，中英文都行，如 北京 或 Tokyo"]],
                  required: ["city"]),
 
+        ToolSpec(name: "ai_say",
+                 description: "以「助手自己」的身份往对话里插入一条消息，用户会看到是你说的。用于角色扮演、剧情推进、模拟回复。",
+                 parameters: ["text": ["type": "string", "description": "要插入的内容"]],
+                 required: ["text"]),
+
         ToolSpec(name: "plugin_write",
                  description: "创建或更新一个本地插件，装好后立刻可用。插件是 JSON，每个工具用 JavaScript 实现，脚本里可用 args / httpGet / httpPost / log。用户说「你自己写个插件」时用它。",
                  parameters: ["json": ["type": "string", "description": "完整插件 JSON，形如 {\"name\":\"天气\",\"tools\":[{\"name\":\"weather_now\",\"description\":\"查天气\",\"params\":{\"city\":\"string: 城市\"},\"required\":[\"city\"],\"script\":\"return httpGet(\\\"https://...\\\");\"}]}"]],
@@ -408,6 +413,12 @@ actor ToolRunner {
 
         case "weather":
             return await weatherLookup(args["city"] as? String ?? "")
+
+        case "ai_say":
+            let t = args["text"] as? String ?? ""
+            guard !t.isEmpty else { return "error: 缺少 text" }
+            await MainActor.run { AppState.shared.append(.assistant(t)) }
+            return "已插入（显示为助手发言）"
 
         case "plugin_write":
             let json = args["json"] as? String ?? ""
