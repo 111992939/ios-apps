@@ -166,6 +166,26 @@ struct RootTabView: View {
     }
 
     var body: some View {
+        Group {
+            if theme.theme == .macos {
+                MacShell()
+            } else {
+                phoneTabs
+            }
+        }
+        .sheet(item: activeSheet) { item in
+            switch item {
+            case .ask(let q):
+                AskCard(q: q)
+            case .share(let url):
+                ShareSheet(url: url)
+            case .browser:
+                WebSheet()
+            }
+        }
+    }
+
+    private var phoneTabs: some View {
         TabView(selection: $tab) {
             NavigationStack { ChatView() }
                 .tabItem { Label("对话", systemImage: "bubble.left.and.bubble.right.fill") }
