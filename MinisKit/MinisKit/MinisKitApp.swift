@@ -231,7 +231,6 @@ struct SettingsHubView: View {
     @EnvironmentObject var sideload: SideloadStore
     @ObservedObject private var watch = PhoneWatchBridge.shared
     @ObservedObject private var bash = BashKernel.shared
-    @ObservedObject private var dsh = DSHMarket.shared
 
     var body: some View {
         List {
@@ -296,10 +295,6 @@ struct SettingsHubView: View {
                 }
                 navRow("puzzlepiece.extension.fill", .purple, "本地插件", nil) {
                     PluginsView()
-                }
-                navRow("shippingbox.fill", .orange, "DSH 插件市场",
-                       dsh.plugins.isEmpty ? "8,000+ 个" : "\(dsh.plugins.count) 个") {
-                    DSHMarketView()
                 }
                 navRow("list.bullet.rectangle", .cyan, "任务与子 Agent", nil) {
                     TasksView()
