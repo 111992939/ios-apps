@@ -244,7 +244,13 @@ final class ChatEngine: ObservableObject {
         }
 
         let devSys = dev.string(forKey: "dev.systemOverride") ?? ""
-        let sysPrompt = devSys.isEmpty ? Self.systemPrompt : devSys
+        let personaPrompt = PersonaStore.shared.active?.prompt ?? ""
+        let sysPrompt: String
+        if !personaPrompt.isEmpty {
+            sysPrompt = personaPrompt
+        } else {
+            sysPrompt = devSys.isEmpty ? Self.systemPrompt : devSys
+        }
         let noTools = dev.bool(forKey: "dev.noTools")
         let specs = noTools ? [] : ToolRunner.specs
         for round in 0..<max(1, maxRounds) {
@@ -264,7 +270,10 @@ final class ChatEngine: ObservableObject {
 
                 let reply: LLMReply
                 do {
-                    if dev.bool(forKey: "dev.noStream") {
+                    let streamingOn = dev.object(forKey: "pref.streaming") == nil
+                        ? true
+                        : dev.bool(forKey: "pref.streaming")
+                    if !streamingOn || dev.bool(forKey: "dev.noStream") {
                         reply = try await LLMService.shared.chat(
                             provider: p, key: key,
                             system: sysPrompt,
@@ -519,6 +528,25 @@ struct ChatView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
+                    Menu {
+                        Button {
+                            PersonaStore.shared.select(nil)
+                        } label: {
+                            Label("默认", systemImage: PersonaStore.shared.activeID == nil
+                                  ? "checkmark" : "circle")
+                        }
+                        ForEach(PersonaStore.shared.list) { p in
+                            Button {
+                                PersonaStore.shared.select(p.id)
+                            } label: {
+                                Label(p.name, systemImage: p.id == PersonaStore.shared.activeID
+                                      ? "checkmark" : p.icon)
+                            }
+                        }
+                    } label: {
+                        Label("角色：\(PersonaStore.shared.active?.name ?? "默认")",
+                              systemImage: "person.crop.circle")
+                    }
                     Button {
                         st.newConversation()
                     } label: {
@@ -734,24 +762,34 @@ struct ChatView: View {
                     RoundedRectangle(cornerRadius: 1.5)
                         .fill(Color.accentColor)
                         .frame(width: 3)
-                    VStack(alignment: .leading, spacing: 1) {
+
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(q.role == .user ? "引用你的话" : "引用回复")
-                            .font(.system(size: 10, weight: .medium))
-                            .foregroundStyle(.tint)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.secondary)
                         Text(q.text)
-                            .font(.system(size: 11.5))
-                            .foregroundStyle(primaryText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.primary)
                             .lineLimit(2)
                     }
+
                     Spacer(minLength: 0)
+
                     Button {
                         quoted = nil
                     } label: {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 14))
-                            .foregroundStyle(.tertiary)
+                            .font(.system(size: 16))
+                            .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                }
+                .padding(8)
+                .background(Color(.secondarySystemBackground),
+                            in: RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.accentColor.opacity(0.25), lineWidth: 1)
                 }
                 .padding(.horizontal, 12)
                 .padding(.top, 8)
@@ -1294,7 +1332,7 @@ struct MessageRow: View {
                 }
 
                 if !msg.text.isEmpty {
-                    HStack(spacing: 18) {
+                    HStack(spacing: 14) {
                         actionChip("复制", "doc.on.doc") {
                             UIPasteboard.general.string = msg.text
                         }
@@ -1389,6 +1427,8 @@ struct MessageRow: View {
                     .font(.system(size: 11.5, weight: .medium))
             }
             .foregroundStyle(rowSubColor)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             .padding(.vertical, 4)
             .contentShape(Rectangle())
         }
