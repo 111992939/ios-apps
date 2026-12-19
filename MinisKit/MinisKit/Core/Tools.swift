@@ -183,26 +183,6 @@ actor ToolRunner {
                  required: ["json"])
     ]
 
-    /// 从 DSH 插件桥读到的工具
-    static var dshSpecs: [ToolSpec] {
-        let dsh = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("dsh/tools.json")
-        guard let d = try? Data(contentsOf: dsh),
-              let arr = try? JSONSerialization.jsonObject(with: d) as? [[String: Any]]
-        else { return [] }
-        return arr.compactMap { obj -> ToolSpec? in
-            guard let name = obj["name"] as? String else { return nil }
-            let desc = (obj["description"] as? String) ?? ""
-            let schema = obj["schema"] as? [String: Any] ?? [:]
-            let props = schema["properties"] as? [String: Any] ?? [:]
-            let required = schema["required"] as? [String] ?? []
-            return ToolSpec(name: "dsh_" + name,
-                            description: "[DSH 插件] " + desc,
-                            parameters: props,
-                            required: required)
-        }
-    }
-
     /// 全部工具 = 基础 + 记忆 + 技能 + 系统 + 安装 + 提问 + 插件
     static var specs: [ToolSpec] {
         var all = baseSpecsValue
@@ -212,7 +192,6 @@ actor ToolRunner {
         all += installSpecs
         all.append(askSpec)
         all += utilSpecs
-        all += dshSpecs
         all += PluginRegistry.specs
 
         // 去重：同名的只保留第一个（内置优先）。
@@ -244,11 +223,6 @@ actor ToolRunner {
     func run(name: String, arguments: String) async -> String {
         let args = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8)))
             as? [String: Any] ?? [:]
-
-        // DSH 插件工具
-        if name.hasPrefix("dsh_") {
-            return await DSHBridge.shared.call(name, args: args)
-        }
 
         // 本地小工具优先
         if let r = await runUtil(name, args) { return r }
