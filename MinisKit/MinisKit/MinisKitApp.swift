@@ -95,7 +95,25 @@ struct MinisKitApp: App {
             }
 
         default:
-            break
+            // 普通文件：放进对话输入框当附件，并复制一份到 work/
+            guard let data = try? Data(contentsOf: url) else { break }
+            let st0 = AppState.shared
+            let imgExt = ["png", "jpg", "jpeg", "heic", "webp", "gif"]
+            if imgExt.contains(ext) {
+                st0.incomingImage = data
+            } else if let text = String(data: data, encoding: .utf8) {
+                st0.incomingFileText = String(text.prefix(200_000))
+                st0.incomingFileName = url.lastPathComponent
+            } else {
+                break
+            }
+            let fm = FileManager.default
+            let work = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("work", isDirectory: true)
+            try? fm.createDirectory(at: work, withIntermediateDirectories: true)
+            let dst = work.appendingPathComponent(url.lastPathComponent)
+            try? fm.removeItem(at: dst)
+            try? fm.copyItem(at: url, to: dst)
         }
     }
 }
