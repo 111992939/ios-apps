@@ -119,14 +119,34 @@ struct PseudoSystemView: View {
         .padding(.bottom, 4)
     }
 
+    private func imgFor(_ name: String) -> UIImage? {
+        let map: [String: String] = [
+            "Lumo": "chat", "设置": "settings", "照片": "photos", "时钟": "clock",
+            "计算器": "calc2", "备忘录": "notes2", "音乐": "music", "邮件": "mail",
+            "地图": "maps", "相机": "camera", "日历": "calendar"
+        ]
+        guard let n = map[name],
+              let p = Bundle.main.path(forResource: n, ofType: "png", inDirectory: "icons")
+        else { return nil }
+        return UIImage(contentsOfFile: p)
+    }
+
     private func appIcon(_ a: PApp) -> some View {
         VStack(spacing: 5) {
-            Image(systemName: a.icon)
-                .font(.system(size: 24))
-                .foregroundStyle(.white)
-                .frame(width: 54, height: 54)
-                .background(a.color.gradient,
-                            in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            if let ui = imgFor(a.name) {
+                Image(uiImage: ui)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 54, height: 54)
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            } else {
+                Image(systemName: a.icon)
+                    .font(.system(size: 24))
+                    .foregroundStyle(.white)
+                    .frame(width: 54, height: 54)
+                    .background(a.color.gradient,
+                                in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
                 .overlay {
                     if a.real {
                         RoundedRectangle(cornerRadius: 14, style: .continuous)
