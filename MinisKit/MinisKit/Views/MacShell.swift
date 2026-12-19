@@ -152,7 +152,7 @@ struct MacShell: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Image("icons/\(a.icon)")
+                        iconImg(a.icon)
                             .resizable()
                             .scaledToFit()
                             .frame(width: 46, height: 46)
@@ -166,6 +166,14 @@ struct MacShell: View {
                 .buttonStyle(.plain)
             }
         }
+    }
+
+    private func iconImg(_ name: String) -> Image {
+        if let p = Bundle.main.path(forResource: name, ofType: "png", inDirectory: "icons"),
+           let ui = UIImage(contentsOfFile: p) {
+            return Image(uiImage: ui)
+        }
+        return Image(systemName: "app.fill")
     }
 
     // MARK: 窗口
