@@ -369,6 +369,8 @@ struct ChatView: View {
     @ObservedObject private var voice = VoiceInput.shared
     @EnvironmentObject private var themeStore: ThemeStore
     private var theme: ThemeStyle { themeStore.style }
+    @AppStorage("creative.spacing") private var creativeSpacing = 14.0
+    @AppStorage("creative.fontSize") private var creativeFont = 16.0
     @State private var voiceBase = ""
     @State private var showCamera = false
     @State private var showPrompts = false
@@ -388,7 +390,7 @@ struct ChatView: View {
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
-                LazyVStack(alignment: .leading, spacing: 14) {
+                LazyVStack(alignment: .leading, spacing: CGFloat(creativeSpacing)) {
                     if st.messages.isEmpty {
                         emptyState
                     }
@@ -1232,6 +1234,12 @@ struct MessageRow: View {
     var onBookmark: ((ChatMessage) -> Void)? = nil
     @EnvironmentObject private var themeStore: ThemeStore
     private var theme: ThemeStyle { themeStore.style }
+    /// 创造模式覆盖了就用它
+    private var bubbleR: CGFloat {
+        creativeRadius < 0 ? theme.bubbleRadius : CGFloat(creativeRadius)
+    }
+    @AppStorage("creative.radius") private var creativeRadius = -1.0
+    @AppStorage("creative.fontSize") private var creativeFont = 16.0
     @State private var expanded = false
     @State private var speaking = false
 
@@ -1263,7 +1271,7 @@ struct MessageRow: View {
                     .padding(.vertical, 10)
                     .background(
                         theme.userBG,
-                        in: RoundedRectangle(cornerRadius: theme.bubbleRadius,
+                        in: RoundedRectangle(cornerRadius: bubbleR,
                                              style: .continuous))
                     .overlay {
                         if theme.bevel {
@@ -1377,7 +1385,7 @@ struct MessageRow: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 9)
             .background(theme.bubbleBG,
-                        in: RoundedRectangle(cornerRadius: theme.bubbleRadius,
+                        in: RoundedRectangle(cornerRadius: bubbleR,
                                              style: .continuous))
 
         case .tool:
