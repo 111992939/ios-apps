@@ -362,6 +362,13 @@ struct WebSheet: View {
             .navigationTitle(bus.pageTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") {
+                        bus.close()
+                        dismiss()
+                    }
+                    .fontWeight(.semibold)
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         bus.close()
@@ -373,6 +380,7 @@ struct WebSheet: View {
                     }
                 }
             }
+            .interactiveDismissDisabled(false)
             .onAppear { address = bus.urlText }
             .onChange(of: bus.urlText) { _, v in
                 if !v.isEmpty { address = v }
