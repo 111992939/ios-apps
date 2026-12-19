@@ -20,6 +20,16 @@ function post(o){ window.webkit.messageHandlers.py.postMessage(o); }
   }
 })();
 
+// 把工作区文件写进 Pyodide 虚拟文件系统 /work，让 import calculator 可用
+function syncFiles(json){
+  try {
+    const arr = JSON.parse(json || "[]");
+    try { py.FS.mkdir("/work"); } catch (e) {}
+    for (const f of arr) py.FS.writeFile("/work/" + f.name, f.content);
+    return "ok:" + arr.length;
+  } catch (e) { return "err:" + e; }
+}
+
 // argvJson / stdinText 可选；传了就能支持 sys.argv 与 input()
 async function runCode(id, code, argvJson, stdinText){
   buf = [];
@@ -37,7 +47,8 @@ async function runCode(id, code, argvJson, stdinText){
     await py.runPythonAsync(
       "import sys, io\n" +
       "sys.argv = ['main.py'] + [str(x) for x in __lumo_argv]\n" +
-      "sys.stdin = io.StringIO(__lumo_stdin)\n"
+      "sys.stdin = io.StringIO(__lumo_stdin)\n" +
+              "if '/work' not in sys.path: sys.path.insert(0, '/work')\n"
     );
 
     const r = await py.runPythonAsync(code);
