@@ -50,21 +50,28 @@ struct CodeAgentView: View {
         NavigationStack {
             List {
                 ForEach(st.providers) { p in
-                    Button {
-                        st.currentProviderID = p.id
-                        log.append(LogLine(kind: .ok, text: "已切换模型：\(p.name) · \(p.model)"))
-                        showModels = false
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name).foregroundStyle(.primary)
-                                Text(p.model)
-                                    .font(.system(size: 11, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if p.id == st.current?.id {
-                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                    Section(p.name) {
+                        let ms: [String] = p.models.isEmpty ? [p.model] : p.models
+                        ForEach(ms, id: \.self) { m in
+                            Button {
+                                var np = p
+                                np.model = m
+                                st.update(np)
+                                st.currentProviderID = p.id
+                                log.append(LogLine(kind: .ok,
+                                    text: "已切换模型：\(p.name) · \(m)"))
+                                showModels = false
+                            } label: {
+                                HStack {
+                                    Text(m)
+                                        .font(.system(size: 12, design: .monospaced))
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                    Spacer()
+                                    if p.id == st.current?.id && p.model == m {
+                                        Image(systemName: "checkmark").foregroundStyle(.tint)
+                                    }
+                                }
                             }
                         }
                     }
