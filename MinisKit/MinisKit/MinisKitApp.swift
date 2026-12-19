@@ -290,6 +290,10 @@ struct SettingsHubView: View {
                 navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
                     PersonalView()
                 }
+                navRow("shippingbox.fill", .teal, "Node 运行时",
+                       "跑 Node 脚本") {
+                    NodeView()
+                }
                 navRow("chevron.left.forwardslash.chevron.right", .green,
                        "Python 终端", "逐行交互") {
                     PythonREPLView()
