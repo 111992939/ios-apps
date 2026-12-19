@@ -550,24 +550,6 @@ struct ChatView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { permLevel = 0 } label: {
-                        Label("只读 · 禁止写入和执行", systemImage: permLevel == 0 ? "checkmark" : "lock")
-                    }
-                    Button { permLevel = 1 } label: {
-                        Label("标准 · 可读写文件、跑命令", systemImage: permLevel == 1 ? "checkmark" : "shield")
-                    }
-                    Button { permLevel = 2 } label: {
-                        Label("完全 · 可安装应用", systemImage: permLevel == 2 ? "checkmark" : "shield.fill")
-                    }
-                } label: {
-                    Circle()
-                        .fill(permLevel == 0 ? Color.red : permLevel == 1 ? Color.green : Color.blue)
-                        .frame(width: 14, height: 14)
-                        .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 1))
-                }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
                     Menu {
                         Button {
                             PersonaStore.shared.select(nil)
