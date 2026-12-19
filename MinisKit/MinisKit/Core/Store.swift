@@ -15,6 +15,10 @@ final class AppState: ObservableObject {
     @Published var busy = false
     @Published var consoleLines: [ConsoleLine] = []
     @Published var statusText = ""
+    /// 分享进来的文件/图片（由 ChatView 消费后清空）
+    @Published var incomingFileText: String?
+    @Published var incomingFileName: String?
+    @Published var incomingImage: Data?
 
     private let providersKey = "providers.v1"
     private let currentKey   = "currentProvider.v1"
