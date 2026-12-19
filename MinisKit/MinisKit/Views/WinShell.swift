@@ -3,6 +3,7 @@ import SwiftUI
 /// Windows 95 风格的横屏桌面外壳
 @MainActor
 struct WinShell: View {
+    var isXP: Bool = false
     @EnvironmentObject private var st: AppState
     @State private var now = Date()
 
@@ -128,14 +129,17 @@ struct WinShell: View {
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(
-                LinearGradient(
+                isXP
+                ? AnyShapeStyle(LinearGradient(
                     colors: [Color(red: 0.45, green: 0.80, blue: 0.35),
                              Color(red: 0.25, green: 0.65, blue: 0.20)],
-                    startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    startPoint: .top, endPoint: .bottom))
+                : AnyShapeStyle(face),
+                in: RoundedRectangle(cornerRadius: isXP ? 5 : 0, style: .continuous))
+            .foregroundStyle(isXP ? .white : .black)
             .overlay {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(Color.white.opacity(0.45), lineWidth: 1)
+                RoundedRectangle(cornerRadius: isXP ? 5 : 0, style: .continuous)
+                    .stroke(isXP ? Color.white.opacity(0.45) : light, lineWidth: 1)
             }
 
             Spacer()
@@ -152,10 +156,12 @@ struct WinShell: View {
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
         .background(
-            LinearGradient(
+            isXP
+            ? AnyShapeStyle(LinearGradient(
                 colors: [Color(red: 0.16, green: 0.40, blue: 0.85),
                          Color(red: 0.08, green: 0.25, blue: 0.65)],
                 startPoint: .top, endPoint: .bottom))
+            : AnyShapeStyle(face))
         .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.3)).frame(height: 1) }
     }
 }
