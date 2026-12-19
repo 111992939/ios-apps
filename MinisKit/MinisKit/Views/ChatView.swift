@@ -363,7 +363,6 @@ final class ChatEngine: ObservableObject {
 struct ChatView: View {
     @EnvironmentObject var st: AppState
     @AppStorage("pref.permLevel") private var permLevel = 1
-    @AppStorage("pref.permLevel") private var permLevel = 1
     @StateObject private var engine = ChatEngine()
     @FocusState private var focused: Bool
     @State private var showTools = false
@@ -663,7 +662,8 @@ struct ChatView: View {
                         Text(t.description).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .navigationTitle("\(ToolRunner.specs.count) 个工具")
+                .onAppear { st.leaveCode() }
+        .navigationTitle("\(ToolRunner.specs.count) 个工具")
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
