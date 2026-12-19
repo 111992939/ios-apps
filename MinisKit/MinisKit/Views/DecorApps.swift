@@ -11,6 +11,7 @@ struct DecorAppHost: View {
         case "日历": CalendarApp()
         case "备忘录", "记事": NotesApp()
         case "访达", "文件": FilesApp()
+        case "终端", "Terminal": NavigationStack { ConsoleView() }
         default: DecorPlaceholder(name: name)
         }
     }
