@@ -33,6 +33,8 @@ targets:
         type: folder
       - path: MinisKit/Resources/fonts
         type: folder
+      - path: MinisKit/Resources/node
+        type: folder
       - path: Shared/LumoActivity.swift
     settings:
       base:
