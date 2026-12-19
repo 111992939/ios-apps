@@ -305,10 +305,6 @@ struct SettingsHubView: View {
                        "跑 DSH 页面类插件") {
                     PluginPageScreen()
                 }
-                navRow("shippingbox.fill", .teal, "Node 运行时",
-                       "跑 Node 脚本") {
-                    NodeView()
-                }
                 navRow("chevron.left.forwardslash.chevron.right", .green,
                        "Python 终端", "逐行交互") {
                     PythonREPLView()
