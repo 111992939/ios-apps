@@ -4,6 +4,8 @@ import SwiftUI
 @MainActor
 struct PluginHubView: View {
     @EnvironmentObject private var st: AppState
+    @State private var installed: [String] = []
+    @State private var disabled: Set<String> = []
 
     var body: some View {
         List {
@@ -45,9 +47,62 @@ struct PluginHubView: View {
             } header: {
                 Text("Lumo 插件")
             }
+
+            Section {
+                if installed.isEmpty {
+                    Text("还没装 DSH 插件。去「DSH 插件市场」里找，点安装。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(installed, id: \.self) { name in
+                    Toggle(name, isOn: Binding(
+                        get: { !disabled.contains(name) },
+                        set: { on in
+                            if on { disabled.remove(name) } else { disabled.insert(name) }
+                            saveDisabled()
+                        }
+                    ))
+                }
+            } header: {
+                Text("已装 DSH 插件 (\(installed.count))")
+            } footer: {
+                Text("关闭后重启 Node 宿主即不再加载该插件。")
+            }
         }
+        .onAppear { refresh() }
         .navigationTitle("插件")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private var pluginsDir: URL {
+        let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("dsh/plugins", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    private var disabledFile: URL {
+        dshRoot.appendingPathComponent("disabled.json")
+    }
+
+    private var dshRoot: URL {
+        FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("dsh", isDirectory: true)
+    }
+
+    private func refresh() {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: pluginsDir.path)) ?? []
+        installed = names.sorted()
+        if let d = try? Data(contentsOf: disabledFile),
+           let arr = try? JSONSerialization.jsonObject(with: d) as? [String] {
+            disabled = Set(arr)
+        }
+    }
+
+    private func saveDisabled() {
+        if let d = try? JSONSerialization.data(withJSONObject: Array(disabled)) {
+            try? d.write(to: disabledFile, options: .atomic)
+        }
     }
 
     private func label(_ icon: String, _ color: Color,
