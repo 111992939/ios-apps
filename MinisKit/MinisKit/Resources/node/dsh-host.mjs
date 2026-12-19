@@ -33,8 +33,12 @@ const ctx = {
 }
 
 // 加载所有插件
+let disabled = []
+try { disabled = JSON.parse(readFileSync(join(root, 'disabled.json'), 'utf8')) } catch {}
+
 const loaded = []
 for (const name of readdirSync(pluginsDir)) {
+  if (disabled.includes(name)) continue
   const dir = join(pluginsDir, name)
   let entry = join(dir, 'index.js')
   if (!existsSync(entry)) entry = join(dir, 'lib/index.js')
