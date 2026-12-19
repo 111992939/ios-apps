@@ -299,21 +299,9 @@ struct SettingsHubView: View {
                 navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
                     PersonalView()
                 }
-                navRow("shippingbox.fill", .orange, "DSH 插件市场",
-                       dsh.plugins.isEmpty ? "8,000+ 个" : "\(dsh.plugins.count) 个") {
-                    DSHMarketView()
-                }
                 navRow("cpu.fill", .teal, "本机引擎",
                        "bash · Node · Python") {
                     EngineView()
-                }
-                navRow("square.stack.3d.up", .purple, "插件页面",
-                       "跑 DSH 页面类插件") {
-                    PluginPageScreen()
-                }
-                navRow("shippingbox.fill", .teal, "Node 运行时",
-                       "跑 Node 脚本") {
-                    NodeView()
                 }
                 navRow("chevron.left.forwardslash.chevron.right", .green,
                        "Python 终端", "逐行交互") {
@@ -328,8 +316,8 @@ struct SettingsHubView: View {
                 navRow("doc.badge.gearshape", .mint, "技能", nil) {
                     SkillsView()
                 }
-                navRow("puzzlepiece.extension.fill", .purple, "本地插件", nil) {
-                    PluginsView()
+                navRow("puzzlepiece.extension.fill", .purple, "插件", nil) {
+                    PluginHubView()
                 }
                 navRow("list.bullet.rectangle", .cyan, "任务与子 Agent", nil) {
                     TasksView()
