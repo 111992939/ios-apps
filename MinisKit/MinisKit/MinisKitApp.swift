@@ -248,6 +248,7 @@ struct RootTabView: View {
             Wallpaper.shared.load()
             PluginWatcher.shared.seedConfigIfNeeded()
             PluginWatcher.shared.start()
+            CreativeSession.shared.autoBackup()
         }
         .modifier(TabBarGlass())
         .preferredColorScheme(devScheme ?? prefs.colorScheme)
