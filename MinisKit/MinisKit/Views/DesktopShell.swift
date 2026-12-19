@@ -19,6 +19,7 @@ struct DesktopShell: View {
         ("Python", "chevron.left.forwardslash.chevron.right", .python, true),
         ("插件", "puzzlepiece.extension.fill", .plugins, true),
         ("市场", "shippingbox.fill", .market, true),
+        ("终端", "terminal.fill", .decor, false),
         ("访达", "folder.fill", .decor, false),
         ("照片", "photo.fill", .decor, false),
         ("日历", "calendar", .decor, false),
@@ -42,7 +43,6 @@ struct DesktopShell: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
             }
         }
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     // MARK: 背景
