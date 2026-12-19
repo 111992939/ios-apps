@@ -88,6 +88,8 @@ struct EngineView: View {
         }
         .onAppear {
             if !bash.ready { bash.boot() }
+            // Python 是懒加载：打开引擎页时顺手把 Pyodide 拉起来
+            Task { _ = await PythonRunner.shared.ensure() }
         }
     }
 
