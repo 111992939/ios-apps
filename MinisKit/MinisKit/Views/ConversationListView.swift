@@ -25,7 +25,7 @@ struct ConversationListView: View {
 
     private var filtered: [Conversation] {
         let k = query.trimmingCharacters(in: .whitespaces).lowercased()
-        var list = st.conversations
+        var list = st.chatConversations
         if !k.isEmpty {
             list = list.filter { c in
                 c.title.lowercased().contains(k)
@@ -83,7 +83,7 @@ struct ConversationListView: View {
                     }
                 } header: {
                     HStack {
-                        Text("\(st.conversations.count) 个对话")
+                        Text("\(st.chatConversations.count) 个对话")
                         if !toast.isEmpty {
                             Spacer()
                             Text(toast).foregroundStyle(.tint)
@@ -99,11 +99,11 @@ struct ConversationListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     if selecting {
-                        Button(picked.count == st.conversations.count ? "取消全选" : "全选") {
-                            if picked.count == st.conversations.count {
+                        Button(picked.count == st.chatConversations.count ? "取消全选" : "全选") {
+                            if picked.count == st.chatConversations.count {
                                 picked.removeAll()
                             } else {
-                                picked = Set(st.conversations.map(\.id))
+                                picked = Set(st.chatConversations.map(\.id))
                             }
                         }
                         .font(.footnote)
@@ -254,7 +254,7 @@ struct ConversationListView: View {
     // MARK: 批量复制
 
     private func copyPicked() {
-        let text = st.conversations
+        let text = st.chatConversations
             .filter { picked.contains($0.id) }
             .map { c in
                 "# \(c.title)\n" + c.messages.map { m in
