@@ -20,10 +20,12 @@ struct LinuxDesktop: View {
         "可用命令：",
         "  chat       打开对话      settings   设置",
         "  engine     本机引擎      python     Python",
+        "  plugins    插件          market    市场",
         "  files      文件          calendar   日历",
         "  clock      时钟          calc       计算器",
+        "  notes      备忘录        terminal   终端",
         "",
-        "输入命令回车，或在下方点按钮"
+        "内置命令：help / ls / date / whoami / echo / uname / clear"
     ]
 
     private let bg = Color(red: 0.03, green: 0.035, blue: 0.04)
@@ -35,10 +37,14 @@ struct LinuxDesktop: View {
         ("settings", .settings, ""),
         ("engine", .engine, ""),
         ("python", .python, ""),
+        ("plugins", .plugins, ""),
+        ("market", .market, ""),
         ("files", .decor, "访达"),
         ("calendar", .decor, "日历"),
         ("clock", .decor, "时钟"),
-        ("calc", .decor, "计算器")
+        ("calc", .decor, "计算器"),
+        ("notes", .decor, "备忘录"),
+        ("terminal", .decor, "终端")
     ]
 
     var body: some View {
@@ -100,6 +106,19 @@ struct LinuxDesktop: View {
             }
         } else if t == "clear" {
             log = []
+        } else if t == "help" {
+            log.append("命令：" + cmds.map { $0.cmd }.joined(separator: " "))
+            log.append("内置：help / ls / date / whoami / echo / uname / clear")
+        } else if t == "ls" {
+            log.append(cmds.map { $0.cmd }.joined(separator: "  "))
+        } else if t == "date" {
+            log.append(Date().formatted(date: .abbreviated, time: .standard))
+        } else if t == "whoami" {
+            log.append("lumo")
+        } else if t.hasPrefix("echo ") {
+            log.append(String(t.dropFirst(5)))
+        } else if t == "uname" || t == "uname -a" {
+            log.append("Lumo-Linux 1.0 iPhone arm64")
         } else if !t.isEmpty {
             log.append("bash: " + t + ": command not found")
         }
