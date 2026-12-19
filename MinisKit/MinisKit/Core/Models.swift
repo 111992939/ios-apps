@@ -236,6 +236,8 @@ struct Conversation: Identifiable, Codable, Equatable {
     var title: String = "新对话"
     /// 置顶（可选，兼容旧数据）
     var pinned: Bool? = nil
+    /// chat = 普通对话；code = 编程终端（分开存）
+    var kind: String? = nil
     var messages: [ChatMessage] = []
     var createdAt = Date()
     var updatedAt = Date()
