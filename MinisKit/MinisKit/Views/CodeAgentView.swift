@@ -253,6 +253,20 @@ struct CodeAgentView: View {
 
         if t.hasPrefix("/") {
             log.append(LogLine(kind: .cmd, text: t))
+            // /model <name>
+            let parts = t.split(separator: " ").map(String.init)
+            if parts.count >= 2 && parts[0].lowercased() == "/model" {
+                let want = parts[1].lowercased()
+                if let p = st.providers.first(where: {
+                    $0.name.lowercased() == want || $0.model.lowercased().contains(want)
+                }) {
+                    st.currentProviderID = p.id
+                    log.append(LogLine(kind: .ok, text: "已切换到 \(p.name) · \(p.model)"))
+                } else {
+                    log.append(LogLine(kind: .err, text: "没有 \(parts[1])"))
+                }
+                return
+            }
             switch t.lowercased() {
             case "/help":
                 log.append(LogLine(kind: .info,
@@ -262,8 +276,13 @@ struct CodeAgentView: View {
             case "/clear":
                 log.removeAll()
             case "/model":
-                log.append(LogLine(kind: .info,
-                    text: st.current.map { "\($0.name) · \($0.model)" } ?? "未配置模型"))
+                let names = st.providers.map { $0.name }
+                if names.isEmpty {
+                    log.append(LogLine(kind: .info, text: "没有配置模型"))
+                } else {
+                    log.append(LogLine(kind: .info,
+                        text: "模型：" + names.joined(separator: " / ") + "（用 /model <名字> 切换）"))
+                }
             default:
                 log.append(LogLine(kind: .err, text: "未知命令：\(t)"))
             }
