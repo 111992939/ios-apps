@@ -37,7 +37,12 @@ struct MacShell: View {
             .padding(.trailing, 14)
             .padding(.top, 40)
 
-            if windowOpen { windowLayer }
+            if windowOpen {
+                windowLayer
+                    .transition(.asymmetric(
+                        insertion: .scale(scale: 0.92).combined(with: .opacity),
+                        removal: .scale(scale: 0.94).combined(with: .opacity)))
+            }
 
             VStack {
                 Spacer()
@@ -58,7 +63,10 @@ struct MacShell: View {
                 }
             }
 
-            if showSidebar { sidebarOverlay }
+            if showSidebar {
+                sidebarOverlay
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
         }
         .onReceive(Timer.publish(every: 20, on: .main, in: .common).autoconnect()) { _ in
             now = Date()
@@ -137,9 +145,11 @@ struct MacShell: View {
         VStack(alignment: .trailing, spacing: 14) {
             ForEach(decorApps, id: \.name) { a in
                 Button {
-                    decorName = a.name
-                    activeWindow = .decor
-                    windowOpen = true
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        decorName = a.name
+                        activeWindow = .decor
+                        windowOpen = true
+                    }
                 } label: {
                     VStack(spacing: 3) {
                         Image(a.icon)
@@ -343,8 +353,10 @@ struct MacShell: View {
     private func dockIcon(_ title: String, _ emoji: String,
                           _ color: Color, _ kind: AppWindow.Kind) -> some View {
         Button {
-            activeWindow = kind
-            windowOpen = true
+            withAnimation(.easeInOut(duration: 0.18)) {
+                activeWindow = kind
+                windowOpen = true
+            }
         } label: {
             Text(emoji)
                 .font(.system(size: 26))
