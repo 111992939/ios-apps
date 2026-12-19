@@ -169,6 +169,8 @@ struct RootTabView: View {
         Group {
             if theme.theme == .macos {
                 MacShell()
+            } else if theme.theme == .win95 || theme.theme == .winxp {
+                WinShell()
             } else {
                 phoneTabs
             }
@@ -207,7 +209,11 @@ struct RootTabView: View {
 
         }
         .tint(wallpaper.image == nil ? Color.accentColor : wallpaper.accent)
-        .onAppear { Wallpaper.shared.load() }
+        .onAppear {
+            Wallpaper.shared.load()
+            PluginWatcher.shared.seedConfigIfNeeded()
+            PluginWatcher.shared.start()
+        }
         .modifier(TabBarGlass())
         .preferredColorScheme(devScheme ?? prefs.colorScheme)
         .sheet(item: activeSheet) { item in
@@ -283,6 +289,10 @@ struct SettingsHubView: View {
             Section("扩展") {
                 navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
                     PersonalView()
+                }
+                navRow("chevron.left.forwardslash.chevron.right", .green,
+                       "Python 终端", "逐行交互") {
+                    PythonREPLView()
                 }
                 navRow("chart.bar.fill", .green, "用量统计", nil) {
                     UsageView()
