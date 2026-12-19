@@ -76,7 +76,7 @@ enum PluginInstaller {
         var buf = [UInt8](repeating: 0, count: chunk)
 
         while true {
-            let n = gzread(gz, &buf, Int32(chunk))
+            let n = gzread(gz, &buf, UInt32(chunk))
             if n <= 0 { break }
             out.append(contentsOf: buf[0..<Int(n)])
         }
