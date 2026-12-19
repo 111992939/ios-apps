@@ -9,6 +9,7 @@ struct CodeAgentView: View {
     @State private var log: [LogLine] = []
     @State private var showSide = true
     @State private var showModels = false
+    @State private var modelQuery = ""
     private let commands: [(cmd: String, desc: String)] = [("/new", "新会话"), ("/clear", "清屏"), ("/model", "当前模型"), ("/help", "帮助")]
     @FocusState private var focused: Bool
     @AppStorage("pref.codeFont") private var codeFont: Double = 12
@@ -51,7 +52,10 @@ struct CodeAgentView: View {
             List {
                 ForEach(st.providers) { p in
                     Section(p.name) {
-                        let ms: [String] = p.models.isEmpty ? [p.model] : p.models
+                        let ms: [String] = (p.models.isEmpty ? [p.model] : p.models)
+                            .filter { modelQuery.isEmpty
+                                || $0.lowercased().contains(modelQuery.lowercased())
+                                || p.name.lowercased().contains(modelQuery.lowercased()) }
                         ForEach(ms, id: \.self) { m in
                             Button {
                                 var np = p
@@ -77,6 +81,7 @@ struct CodeAgentView: View {
                     }
                 }
             }
+            .searchable(text: $modelQuery, prompt: "搜索模型")
             .navigationTitle("选择模型")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
