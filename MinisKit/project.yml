@@ -39,6 +39,8 @@ targets:
         type: folder
       - path: MinisKit/Resources/creative
         type: folder
+      - path: MinisKit/Resources/icons
+        type: folder
       - path: Shared/LumoActivity.swift
     settings:
       base:
