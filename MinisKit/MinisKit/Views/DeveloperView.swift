@@ -151,6 +151,12 @@ struct DeveloperView: View {
                     Label("导出诊断信息", systemImage: "square.and.arrow.up")
                 }
 
+                NavigationLink {
+                    CreativePage()
+                } label: {
+                    Label("创造模式（改对话界面源码）", systemImage: "paintbrush")
+                }
+
                 Button(role: .destructive) {
                     confirmKeychain = true
                 } label: {
