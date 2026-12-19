@@ -36,6 +36,22 @@ workflows:
           echo "font size: $SZ"
           test "$SZ" -gt 5000000
 
+      - name: Fetch NodeMobile framework
+        script: |
+          set -e
+          cd MinisKit
+          mkdir -p MinisKit/Resources/NodeMobile
+          if [ ! -d "MinisKit/Resources/NodeMobile/NodeMobile.xcframework" ]; then
+            curl -sL --retry 3 --max-time 400 -o /tmp/nm.zip \
+              https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-ios.zip
+            rm -rf /tmp/nm && mkdir -p /tmp/nm && cd /tmp/nm
+            unzip -q nm.zip
+            cd "$CM_BUILD_DIR/MinisKit"
+            cp -R /tmp/nm/NodeMobile.xcframework MinisKit/Resources/NodeMobile/
+          fi
+          du -sh MinisKit/Resources/NodeMobile/NodeMobile.xcframework
+          ls MinisKit/Resources/NodeMobile/NodeMobile.xcframework
+
       - name: Generate Xcode project
         script: |
           cd MinisKit
