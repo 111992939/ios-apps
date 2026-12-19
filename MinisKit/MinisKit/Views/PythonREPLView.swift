@@ -16,7 +16,7 @@ struct PythonREPLView: View {
                         if lines.isEmpty {
                             Text("输入一行 Python，回车执行。变量会一直保留。\n试试：a = 1 + 2  然后  a * 10")
                                 .font(.system(size: 12, design: .monospaced))
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Color(white: 0.72))
                         }
                         ForEach(Array(lines.enumerated()), id: \.offset) { _, item in
                             VStack(alignment: .leading, spacing: 2) {
@@ -46,8 +46,11 @@ struct PythonREPLView: View {
                 Text(">>>")
                     .font(.system(size: 13, design: .monospaced))
                     .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.5))
-                TextField("输入 Python", text: $input)
+                TextField("", text: $input,
+                          prompt: Text("输入 Python").foregroundStyle(Color(white: 0.55)))
                     .font(.system(size: 13, design: .monospaced))
+                    .foregroundStyle(.white)
+                    .tint(Color(red: 0.45, green: 0.85, blue: 0.5))
                     .focused($focused)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.never)
@@ -63,6 +66,7 @@ struct PythonREPLView: View {
             .padding(10)
             .background(Color(red: 0.09, green: 0.10, blue: 0.13))
         }
+        .preferredColorScheme(.dark)
         .navigationTitle("Python 终端")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
