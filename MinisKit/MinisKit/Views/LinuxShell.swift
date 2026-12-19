@@ -6,7 +6,7 @@ struct LinuxShell: View {
     @EnvironmentObject private var st: AppState
     @State private var tab = 0
 
-    private let bg = Color(red: 0.05, green: 0.055, blue: 0.06)
+    private let bg = Color(red: 0.03, green: 0.035, blue: 0.04)
     private let fg = Color(red: 0.75, green: 0.95, blue: 0.75)
     private let green = Color(red: 0.35, green: 0.90, blue: 0.45)
 
@@ -54,6 +54,8 @@ struct LinuxShell: View {
             .background(Color(red: 0.09, green: 0.10, blue: 0.11))
         }
         .background(bg)
+        .preferredColorScheme(.dark)
+        .tint(green)
         .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
