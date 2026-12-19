@@ -26,15 +26,18 @@ enum BackupManager {
         }
 
         var prov: [[String: Any]] = []
+        var keys: [String: String] = [:]
         for p in st.providers {
             let enc = JSONEncoder()
             if let d = try? enc.encode(p),
-               var obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
-                obj["apiKey"] = st.apiKey(for: p)
+               let obj = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
                 prov.append(obj)
             }
+            let k = st.apiKey(for: p)
+            if !k.isEmpty { keys[p.keyRef] = k }
         }
         dump["providers"] = prov
+        dump["keys"] = keys
 
         let ud = UserDefaults.standard
         var prefs: [String: Any] = [:]
@@ -104,15 +107,24 @@ enum BackupManager {
             msgs.append("\(list.count) 个对话")
         }
 
+        // 先恢复密钥（按 keyRef 直接写 Keychain）
+        var keyCount = 0
+        if let keys = dump["keys"] as? [String: String] {
+            for (keyRef, key) in keys where !key.isEmpty {
+                Keychain.set(key, for: keyRef)
+                keyCount += 1
+            }
+        }
+        // 兼容旧备份：apiKey 嵌在 provider 里
         if let arr = dump["providers"] as? [[String: Any]] {
             var list: [Provider] = []
             for obj in arr {
                 var copy = obj
-                let apiKey = copy.removeValue(forKey: "apiKey") as? String ?? ""
+                let legacy = copy.removeValue(forKey: "apiKey") as? String ?? ""
                 if let d = try? JSONSerialization.data(withJSONObject: copy),
                    let p = try? JSONDecoder().decode(Provider.self, from: d) {
                     list.append(p)
-                    if !apiKey.isEmpty { st.setAPIKey(apiKey, for: p) }
+                    if !legacy.isEmpty { Keychain.set(legacy, for: p.keyRef) }
                 }
             }
             if !list.isEmpty {
@@ -121,6 +133,7 @@ enum BackupManager {
                 msgs.append("\(list.count) 个模型")
             }
         }
+        if keyCount > 0 { msgs.append("\(keyCount) 个密钥") }
 
         if let prefs = dump["prefs"] as? [String: Any] {
             for (k, v) in prefs { ud.set(v, forKey: k) }
