@@ -243,6 +243,7 @@ struct SettingsHubView: View {
     @EnvironmentObject var sideload: SideloadStore
     @ObservedObject private var watch = PhoneWatchBridge.shared
     @ObservedObject private var bash = BashKernel.shared
+    @ObservedObject private var dsh = DSHMarket.shared
 
     var body: some View {
         List {
@@ -295,6 +296,10 @@ struct SettingsHubView: View {
             Section("扩展") {
                 navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
                     PersonalView()
+                }
+                navRow("shippingbox.fill", .orange, "DSH 插件市场",
+                       dsh.plugins.isEmpty ? "8,000+ 个" : "\(dsh.plugins.count) 个") {
+                    DSHMarketView()
                 }
                 navRow("square.stack.3d.up", .purple, "插件页面",
                        "跑 DSH 页面类插件") {
