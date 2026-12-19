@@ -207,6 +207,12 @@ struct RootTabView: View {
                 }
                 .tag(3)
 
+            NavigationStack { CodeAgentView() }
+                .tabItem {
+                    Label("编程", systemImage: "hammer.fill")
+                }
+                .tag(4)
+
         }
         .tint(wallpaper.image == nil ? Color.accentColor : wallpaper.accent)
         .onAppear {
