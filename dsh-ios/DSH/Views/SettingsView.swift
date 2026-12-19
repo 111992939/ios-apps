@@ -3,7 +3,6 @@ import SwiftUI
 @MainActor
 struct SettingsView: View {
     @ObservedObject private var st = AppState.shared
-    @ObservedObject private var dsh = DSHBridge.shared
     @State private var editing: Provider?
 
     var body: some View {
@@ -52,31 +51,6 @@ struct SettingsView: View {
                     Text("模型")
                 } footer: {
                     Text("点一项修改地址和密钥；左滑删除。")
-                }
-
-                Section {
-                    HStack {
-                        Text("DSH 插件宿主")
-                        Spacer()
-                        Text(dsh.running ? "运行中" : "未启动")
-                            .foregroundStyle(dsh.running ? .green : .secondary)
-                    }
-                    HStack {
-                        Text("已注册工具")
-                        Spacer()
-                        Text(dsh.toolNames.isEmpty ? "0" : "\(dsh.toolNames.count) 个")
-                            .foregroundStyle(.secondary)
-                    }
-                    Button {
-                        dsh.start()
-                    } label: {
-                        Label("启动 DSH 插件宿主", systemImage: "play.circle")
-                    }
-                    .disabled(dsh.running)
-                } header: {
-                    Text("DSH 插件（Node）")
-                } footer: {
-                    Text("把 DSH 插件的 npm 包解压到 Documents/dsh/plugins/<名字>/（含 index.js）。")
                 }
 
                 Section("插件运行时") {
