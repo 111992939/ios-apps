@@ -63,29 +63,14 @@ final class NodeRunner: ObservableObject {
         let p = entry.path
 
         let args = ["node", p]
-        var total = 0
-        for a in args { total += a.utf8.count + 1 }
-
-        // argv 必须放在一块连续内存里
-        let buf = UnsafeMutablePointer<CChar>.allocate(capacity: total)
-        var ptrs = [UnsafeMutablePointer<CChar>?]()
-        ptrs.reserveCapacity(args.count + 1)
-
-        var offset = 0
-        for a in args {
-            let bytes = Array(a.utf8)
-            for (i, b) in bytes.enumerated() {
-                buf[offset + i] = CChar(bitPattern: b)
-            }
-            buf[offset + bytes.count] = 0
-            ptrs.append(buf + offset)
-            offset += bytes.count + 1
-        }
-        ptrs.append(nil)
+        // argv 要让 Node 长期持有：用 strdup + 堆分配的指针数组，不能是临时 Swift 数组
+        let cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+        let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: args.count + 1)
+        for (i, a) in cArgs.enumerated() { argv[i] = a }
+        argv[args.count] = nil
 
         let t = Thread { [weak self] in
-            let rc = node_start(Int32(args.count), &ptrs)
-            buf.deallocate()
+            let rc = node_start(Int32(args.count), argv)
             Task { @MainActor in
                 self?.running = false
                 if rc != 0 { self?.lastError = "node 退出码 \(rc)" }
