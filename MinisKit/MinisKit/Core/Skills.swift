@@ -23,6 +23,7 @@ final class SkillStore: ObservableObject {
 
     init() {
         seedIfEmpty()
+        seedExtra()
         reload()
     }
 
@@ -110,6 +111,40 @@ final class SkillStore: ObservableObject {
         var body = parts[1]
         if body.hasPrefix("-") { body = String(body.dropFirst()) }
         return (meta, body.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+
+    /// 写一个内置技能到 skills/ 目录（已存在则跳过）
+    private func writeSkill(_ name: String, desc: String, body: String) {
+        let d = dir.appendingPathComponent(name, isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        let f = d.appendingPathComponent("SKILL.md")
+        guard !FileManager.default.fileExists(atPath: f.path) else { return }
+        let text = """
+        ---
+        name: \(name)
+        description: \(desc)
+        ---
+
+        \(body)
+        """
+        try? text.write(to: f, atomically: true, encoding: .utf8)
+    }
+
+    /// 新增的内置技能（老用户也会补上）
+    private func seedExtra() {
+        writeSkill("改界面", desc: "修改 Lumo 的对话界面（创造模式 HTML/CSS）", body: """
+        用户想改 Lumo 对话界面外观（颜色、字体、布局、气泡样式）时用这个技能。
+
+        页面源码在 creative/index.html（沙盒里，AI 可直接读写）：
+        1. fs_read creative/index.html 看当前内容
+        2. 按需求改（CSS 变量：--user-bg、--ai-bg、--bg、--radius、--font 等）
+        3. fs_write creative/index.html 写回完整新内容
+        4. 告诉用户：回「设置 → 开发者选项 → 创造模式」看效果
+        5. 改坏了可用 backup/ 里最新的备份恢复（fs_list creative/backup/）
+
+        注意：不要删除 window.webkit.messageHandlers.creative 的 postMessage 调用，
+        那是和 App 通信的桥（发送消息、ready 通知）。
+        """)
     }
 
     private func seedIfEmpty() {
