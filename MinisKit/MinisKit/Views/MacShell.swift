@@ -152,7 +152,7 @@ struct MacShell: View {
                     }
                 } label: {
                     VStack(spacing: 3) {
-                        Image(a.icon)
+                        Image("icons/\(a.icon)")
                             .resizable()
                             .scaledToFit()
                             .frame(width: 46, height: 46)
@@ -246,7 +246,7 @@ struct MacShell: View {
         VStack(spacing: 12) {
             Spacer()
             if let name = decorApps.first(where: { $0.name == decorName })?.icon {
-                Image(name).resizable().scaledToFit().frame(width: 64, height: 64)
+                Image("icons/\(name)").resizable().scaledToFit().frame(width: 64, height: 64)
             } else {
                 Image(systemName: "app.fill").font(.system(size: 40)).foregroundStyle(.secondary)
             }
