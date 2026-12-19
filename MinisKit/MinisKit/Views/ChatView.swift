@@ -724,6 +724,8 @@ struct ChatView: View {
 
     /// 背景是深色时要换成浅色文字，否则看不清
     private var onDark: Bool {
+        // Linux 终端主题：深色底，文字一律浅色
+        if themeStore.theme == .linux { return true }
         if wallpaper.style == "custom" { return true }
         if wallpaper.style != "none" { return true }
         if wallpaper.image != nil { return wallpaper.isDark }
