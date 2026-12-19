@@ -644,7 +644,19 @@ struct ChatView: View {
                         Text(t.description).font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                .onAppear { st.leaveCode() }
+                .onAppear {
+            st.leaveCode()
+            if let t = st.incomingFileText {
+                pendingFileText = t
+                pendingFileName = st.incomingFileName
+                st.incomingFileText = nil
+                st.incomingFileName = nil
+            }
+            if let d = st.incomingImage {
+                pendingImage = d
+                st.incomingImage = nil
+            }
+        }
         .navigationTitle("\(ToolRunner.specs.count) 个工具")
                 .navigationBarTitleDisplayMode(.inline)
             }
