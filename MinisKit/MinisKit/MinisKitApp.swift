@@ -372,15 +372,21 @@ struct SettingsHubView: View {
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: 29, height: 29)
-            .background(
-                LinearGradient(colors: [color.opacity(0.95), color.opacity(0.72)],
-                               startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+            .background {
+                ZStack {
+                    LinearGradient(colors: [color, color.opacity(0.78)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    // 顶部高光
+                    LinearGradient(colors: [Color.white.opacity(0.30), Color.white.opacity(0.02)],
+                                   startPoint: .top, endPoint: .center)
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 7.5, style: .continuous))
             .overlay {
                 RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                    .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+                    .stroke(Color.white.opacity(0.25), lineWidth: 0.5)
             }
-            .shadow(color: color.opacity(0.35), radius: 2, y: 1)
+            .shadow(color: color.opacity(0.40), radius: 2.5, y: 1.5)
     }
 
     private func row(_ k: String, _ v: String) -> some View {
