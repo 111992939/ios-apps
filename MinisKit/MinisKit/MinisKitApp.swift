@@ -171,10 +171,9 @@ struct RootTabView: View {
                 PseudoSystemView()
             } else if theme.theme == .macos {
                 MacShell()
-            } else if theme.theme == .win95 || theme.theme == .winxp {
-                WinShell(isXP: theme.theme == .winxp)
-            } else if theme.theme == .linux {
-                LinuxShell()
+            } else if theme.theme == .win95 || theme.theme == .winxp
+                        || theme.theme == .linux || theme.theme == .material {
+                DesktopShell(theme: theme.theme)
             } else {
                 phoneTabs
             }
