@@ -26,6 +26,8 @@ targets:
           - "Resources"
       - path: DSH/Resources/runtime
         type: folder
+      - path: DSH/Resources/node
+        type: folder
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.yourname.dshios
@@ -35,6 +37,10 @@ targets:
         MARKETING_VERSION: "0.1"
         CURRENT_PROJECT_VERSION: "1"
         ENABLE_BITCODE: NO
+        HEADER_SEARCH_PATHS: "$(SRCROOT)/DSH/Resources/NodeMobile/NodeMobile.xcframework/ios-arm64/NodeMobile.framework/Headers"
+        OTHER_LDFLAGS: "-ObjC -lc++" 
     dependencies:
       - sdk: WebKit.framework
+      - framework: DSH/Resources/NodeMobile/NodeMobile.xcframework
+        embed: false
       - sdk: JavaScriptCore.framework
