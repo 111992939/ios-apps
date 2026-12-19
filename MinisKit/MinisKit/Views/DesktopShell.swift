@@ -294,14 +294,8 @@ struct DesktopShell: View {
         }
     }
 
+    @ViewBuilder
     private var decorView: some View {
-        VStack(spacing: 10) {
-            Spacer()
-            Image(systemName: "app.fill").font(.system(size: 36)).foregroundStyle(.secondary)
-            Text(decorName).font(.system(size: 16, weight: .semibold))
-            Text("这是桌面装饰，不是真的应用").font(.footnote).foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        DecorAppHost(name: decorName)
     }
 }
