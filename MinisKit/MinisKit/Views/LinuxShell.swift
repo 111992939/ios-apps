@@ -56,7 +56,6 @@ struct LinuxShell: View {
         .background(bg)
         .preferredColorScheme(.dark)
         .tint(green)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     private func tabButton(_ i: Int, _ icon: String, _ title: String) -> some View {
