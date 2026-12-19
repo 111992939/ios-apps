@@ -42,19 +42,34 @@ final class DSHBridge: ObservableObject {
 
         let host = hostScript.path
         let rootPath = root.path
+        let args = ["node", host, rootPath]
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let a0 = strdup("node")
-            let a1 = strdup(host)
-            let a2 = strdup(rootPath)
-            var argv: [UnsafeMutablePointer<CChar>?] = [a0, a1, a2, nil]
-            let rc = node_start(3, &argv)
+        var total = 0
+        for a in args { total += a.utf8.count + 1 }
 
+        let buf = UnsafeMutablePointer<CChar>.allocate(capacity: total)
+        var ptrs = [UnsafeMutablePointer<CChar>?]()
+        var offset = 0
+        for a in args {
+            let bytes = Array(a.utf8)
+            for (i, b) in bytes.enumerated() { buf[offset + i] = CChar(bitPattern: b) }
+            buf[offset + bytes.count] = 0
+            ptrs.append(buf + offset)
+            offset += bytes.count + 1
+        }
+        ptrs.append(nil)
+
+        let t = Thread { [weak self] in
+            let rc = node_start(Int32(args.count), &ptrs)
+            buf.deallocate()
             Task { @MainActor in
-                self.running = false
-                self.log.append("node 退出码 \(rc)")
+                self?.running = false
+                self?.log.append("node 退出码 \(rc)")
             }
         }
+        t.stackSize = 2 * 1024 * 1024
+        t.name = "lumo-dsh-node"
+        t.start()
 
         Task {
             for _ in 0..<30 {
