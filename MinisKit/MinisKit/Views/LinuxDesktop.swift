@@ -1,0 +1,184 @@
+import SwiftUI
+
+/// Linux 终端桌面：黑底绿字，用命令打开窗口
+@MainActor
+struct LinuxDesktop: View {
+    @EnvironmentObject private var st: AppState
+
+    struct Win: Identifiable {
+        let id = UUID()
+        var kind: AppWindow.Kind
+        var decor: String = ""
+        var pos: CGPoint = .zero
+    }
+    @State private var wins: [Win] = []
+    @State private var dragBase: CGPoint?
+    @State private var input = ""
+    @State private var log: [String] = [
+        "Welcome to Lumo Linux 1.0 (tty1)",
+        "",
+        "可用命令：",
+        "  chat       打开对话      settings   设置",
+        "  engine     本机引擎      python     Python",
+        "  files      文件          calendar   日历",
+        "  clock      时钟          calc       计算器",
+        "",
+        "输入命令回车，或在下方点按钮"
+    ]
+
+    private let bg = Color(red: 0.03, green: 0.035, blue: 0.04)
+    private let fg = Color(red: 0.75, green: 0.95, blue: 0.75)
+    private let green = Color(red: 0.35, green: 0.90, blue: 0.45)
+
+    private let cmds: [(cmd: String, kind: AppWindow.Kind, decor: String)] = [
+        ("chat", .chat, ""),
+        ("settings", .settings, ""),
+        ("engine", .engine, ""),
+        ("python", .python, ""),
+        ("files", .decor, "访达"),
+        ("calendar", .decor, "日历"),
+        ("clock", .decor, "时钟"),
+        ("calc", .decor, "计算器")
+    ]
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack {
+                bg.ignoresSafeArea()
+
+                VStack(spacing: 0) {
+                    // 终端内容
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 3) {
+                            ForEach(0..<log.count, id: \.self) { i in
+                                Text(log[i])
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(i < 2 ? .white : fg)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                            HStack(spacing: 4) {
+                                Text("lumo@iphone").foregroundStyle(green)
+                                Text(":").foregroundStyle(fg)
+                                Text("~").foregroundStyle(Color(red: 0.4, green: 0.6, blue: 0.95))
+                                Text("$").foregroundStyle(fg)
+                                TextField("", text: $input)
+                                    .font(.system(size: 12, design: .monospaced))
+                                    .foregroundStyle(fg)
+                                    .tint(green)
+                                    .autocorrectionDisabled()
+                                    .textInputAutocapitalization(.never)
+                                    .onSubmit { run(input) }
+                            }
+                            .font(.system(size: 12, design: .monospaced))
+                        }
+                        .padding(12)
+                    }
+                    .background(bg)
+                }
+
+                ForEach(wins) { w in
+                    windowView(w, screen: geo.size)
+                }
+            }
+        }
+    }
+
+    private func run(_ text: String) {
+        let t = text.trimmingCharacters(in: .whitespaces).lowercased()
+        log.append("lumo@iphone:~$ " + text)
+        input = ""
+        if let c = cmds.first(where: { $0.cmd == t }) {
+            withAnimation(.easeInOut(duration: 0.15)) {
+                if wins.contains(where: { $0.kind == c.kind && $0.decor == c.decor }) {
+                    // 已有 → 置顶
+                    if let i = wins.firstIndex(where: { $0.kind == c.kind && $0.decor == c.decor }) {
+                        let w = wins.remove(at: i); wins.append(w)
+                    }
+                } else {
+                    wins.append(Win(kind: c.kind, decor: c.decor))
+                }
+            }
+        } else if t == "clear" {
+            log = []
+        } else if !t.isEmpty {
+            log.append("bash: " + t + ": command not found")
+        }
+    }
+
+    private func titleOf(_ w: Win) -> String {
+        switch w.kind {
+        case .chat: return "chat"
+        case .engine: return "engine"
+        case .settings: return "settings"
+        case .python: return "python"
+        case .plugins: return "plugins"
+        case .market: return "market"
+        case .decor: return w.decor.isEmpty ? "app" : w.decor
+        }
+    }
+
+    private func windowView(_ w: Win, screen: CGSize) -> some View {
+        let width = min(screen.width - 30, 600)
+        let height = screen.height - 80
+        let cx = screen.width / 2 + w.pos.x
+        let cy = screen.height / 2 + w.pos.y
+
+        return VStack(spacing: 0) {
+            HStack(spacing: 6) {
+                Text("╭─ " + titleOf(w))
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(green)
+                Spacer()
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        wins.removeAll { $0.id == w.id }
+                    }
+                } label: {
+                    Text("[x]")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(.red)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color(red: 0.09, green: 0.10, blue: 0.11))
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture()
+                    .onChanged { v in
+                        if dragBase == nil { dragBase = w.pos }
+                        let base = dragBase ?? .zero
+                        if let i = wins.firstIndex(where: { $0.id == w.id }) {
+                            wins[i].pos = CGPoint(x: base.x + v.translation.width,
+                                                  y: base.y + v.translation.height)
+                        }
+                    }
+                    .onEnded { _ in dragBase = nil }
+            )
+
+            content(w)
+        }
+        .frame(width: width, height: height)
+        .background(Color(red: 0.05, green: 0.055, blue: 0.06))
+        .overlay(Rectangle().stroke(green.opacity(0.4), lineWidth: 1))
+        .position(x: cx, y: cy)
+        .zIndex(Double(wins.firstIndex { $0.id == w.id } ?? 0))
+    }
+
+    @ViewBuilder
+    private func content(_ w: Win) -> some View {
+        Group {
+            switch w.kind {
+            case .chat: NavigationStack { ChatView() }
+            case .engine: NavigationStack { EngineView() }
+            case .python: NavigationStack { PythonREPLView() }
+            case .settings: NavigationStack { SettingsHubView() }
+            case .plugins: NavigationStack { PluginHubView() }
+            case .market: NavigationStack { DSHMarketView() }
+            case .decor: DecorAppHost(name: w.decor)
+            }
+        }
+        .preferredColorScheme(.dark)
+    }
+}
