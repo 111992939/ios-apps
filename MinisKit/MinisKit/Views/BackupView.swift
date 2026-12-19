@@ -32,6 +32,33 @@ struct BackupView: View {
         List {
             Section {
                 Button {
+                    if let u = BackupManager.export() {
+                        msg = "加密备份已生成（含密钥）"
+                        ShareBus.shared.share(u)
+                    } else {
+                        msg = "导出失败"
+                    }
+                } label: {
+                    Label("加密备份（含密钥）", systemImage: "lock.doc.fill")
+                }
+
+                Button {
+                    FilePick.pick([.data]) { u in
+                        guard let u else { return }
+                        msg = BackupManager.restore(from: u)
+                        st.reloadConversations()
+                    }
+                } label: {
+                    Label("从加密备份恢复", systemImage: "lock.open.doc")
+                }
+            } header: {
+                Text("完整备份（AES 加密）")
+            } footer: {
+                Text("包含 API 密钥、模型配置、对话、预设、提示词、日记、习惯。密钥内置在 App 里，别的工具打不开这个 .lumo 文件。")
+            }
+
+            Section {
+                Button {
                     if let u = ChatArchiveStore.export() {
                         backups = ChatArchiveStore.listBackups()
                         msg = "已导出 \(st.conversations.count) 个对话"
