@@ -167,7 +167,9 @@ struct RootTabView: View {
 
     var body: some View {
         Group {
-            if theme.theme == .macos {
+            if theme.theme == .pseudo {
+                PseudoSystemView()
+            } else if theme.theme == .macos {
                 MacShell()
             } else if theme.theme == .win95 || theme.theme == .winxp {
                 WinShell()
