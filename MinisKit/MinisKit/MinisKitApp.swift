@@ -116,6 +116,7 @@ struct TabBarGlass: ViewModifier {
 }
 
 struct RootTabView: View {
+    @EnvironmentObject var st: AppState
     /// 开发者选项里的强制外观
     private var devScheme: ColorScheme? {
         switch UserDefaults.standard.integer(forKey: "dev.appearance") {
@@ -219,6 +220,10 @@ struct RootTabView: View {
                 }
                 .tag(4)
 
+        }
+        .onChange(of: tab) { old, new in
+            if new == 4 { st.enterCode() }
+            else if old == 4 { st.leaveCode() }
         }
         .tint(wallpaper.image == nil ? Color.accentColor : wallpaper.accent)
         .onAppear {
