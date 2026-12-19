@@ -242,22 +242,9 @@ struct MacShell: View {
         }
     }
 
+    @ViewBuilder
     private var decorView: some View {
-        VStack(spacing: 12) {
-            Spacer()
-            if let name = decorApps.first(where: { $0.name == decorName })?.icon {
-                Image("icons/\(name)").resizable().scaledToFit().frame(width: 64, height: 64)
-            } else {
-                Image(systemName: "app.fill").font(.system(size: 40)).foregroundStyle(.secondary)
-            }
-            Text(decorName.isEmpty ? "应用" : decorName)
-                .font(.system(size: 17, weight: .semibold))
-            Text("这是桌面装饰，不是真的应用")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            Spacer()
-        }
-        .frame(maxWidth: .infinity)
+        DecorAppHost(name: decorName)
     }
 
     // MARK: 侧栏
