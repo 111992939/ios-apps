@@ -296,6 +296,10 @@ struct SettingsHubView: View {
                 navRow("person.crop.circle", .orange, "我的（收藏/常用语/日记/习惯）", nil) {
                     PersonalView()
                 }
+                navRow("square.stack.3d.up", .purple, "插件页面",
+                       "跑 DSH 页面类插件") {
+                    PluginPageScreen()
+                }
                 navRow("shippingbox.fill", .teal, "Node 运行时",
                        "跑 Node 脚本") {
                     NodeView()
