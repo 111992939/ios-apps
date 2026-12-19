@@ -250,8 +250,8 @@ struct PreferencesView: View {
             }
 
             Section {
-                Stepper("工具最多 \(prefs.maxRounds) 轮",
-                        value: $prefs.maxRounds, in: 1...20)
+                Stepper("工具最多 \(prefs.maxRounds < 0 ? "无限制" : "\(prefs.maxRounds) 轮")",
+                        value: $prefs.maxRounds, in: -1...30)
                 Toggle("模型打开网页时自动弹窗", isOn: $prefs.autoOpenWeb)
                 Toggle("发送后自动收起键盘", isOn: $prefs.dismissAfterSend)
                 Toggle("后台保活（播放静音音频）", isOn: $prefs.keepAlive)
