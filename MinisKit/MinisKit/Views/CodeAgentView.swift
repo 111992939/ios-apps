@@ -195,11 +195,33 @@ struct CodeAgentView: View {
 
     // MARK: 日志
 
+    /// 直接由 st.messages 渲染（不再靠本地 log + watch）
+    private var msgLines: [LogLine] {
+        var out: [LogLine] = []
+        for m in st.messages {
+            switch m.role {
+            case .user:
+                out.append(LogLine(kind: .cmd, text: m.text))
+            case .assistant:
+                for tc in m.toolCalls {
+                    out.append(LogLine(kind: .tool, text: summarize(tc)))
+                }
+                if !m.text.isEmpty { out.append(LogLine(kind: .out, text: m.text)) }
+            case .tool:
+                out.append(LogLine(kind: m.text.hasPrefix("error") ? .err : .ok,
+                                   text: String(m.text.prefix(400))))
+            case .system:
+                break
+            }
+        }
+        return out
+    }
+
     private var logView: some View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
-                    if log.isEmpty {
+                    if log.isEmpty && msgLines.isEmpty {
                         Text(banner)
                             .font(.system(size: 7.5, design: .monospaced))
                             .foregroundStyle(accent)
@@ -214,6 +236,9 @@ struct CodeAgentView: View {
                         .padding(.top, 24)
                     }
                     ForEach(log) { l in
+                        line(l).id(l.id)
+                    }
+                    ForEach(msgLines) { l in
                         line(l).id(l.id)
                     }
                     Color.clear.frame(height: 1).id("end")
@@ -350,11 +375,8 @@ struct CodeAgentView: View {
             return
         }
 
-        log.append(LogLine(kind: .cmd, text: t))
-        let before = st.messages.count
         engine.draft = t
         engine.send(st)
-        watch(before)
     }
 
     private func watch(_ before: Int) {
