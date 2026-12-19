@@ -361,11 +361,11 @@ struct MacShell: View {
 
     private var dock: some View {
         HStack(spacing: 14) {
-            dockIcon("对话", "💬", .blue, .chat)
-            dockIcon("引擎", "⚙️", .teal, .engine)
-            dockIcon("Python", "🐍", .green, .python)
-            dockIcon("插件", "🧩", .purple, .plugins)
-            dockIcon("设置", "🔧", .gray, .settings)
+            dockIcon("对话", "chat", .blue, .chat)
+            dockIcon("引擎", "monitor", .teal, .engine)
+            dockIcon("Python", "terminal", .green, .python)
+            dockIcon("插件", "todo", .purple, .plugins)
+            dockIcon("设置", "settings", .gray, .settings)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -377,7 +377,7 @@ struct MacShell: View {
         .padding(.bottom, 26)
     }
 
-    private func dockIcon(_ title: String, _ emoji: String,
+    private func dockIcon(_ title: String, _ img: String,
                           _ color: Color, _ kind: AppWindow.Kind) -> some View {
         Button {
             withAnimation(.easeInOut(duration: 0.18)) {
@@ -385,10 +385,11 @@ struct MacShell: View {
                 windowOpen = true
             }
         } label: {
-            Text(emoji)
-                .font(.system(size: 26))
+            iconImg(img)
+                .resizable()
+                .scaledToFit()
                 .frame(width: 42, height: 42)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 11))
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(alignment: .bottom) {
                     if activeWindow == kind {
                         Circle().fill(Color.white).frame(width: 4, height: 4)
