@@ -342,7 +342,7 @@ struct MacShell: View {
             RoundedRectangle(cornerRadius: 18, style: .continuous)
                 .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
         }
-        .padding(.bottom, 8)
+        .padding(.bottom, 26)
     }
 
     private func dockIcon(_ title: String, _ emoji: String,
