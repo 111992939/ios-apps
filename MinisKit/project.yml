@@ -49,7 +49,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_BITCODE: NO
         HEADER_SEARCH_PATHS: "$(SRCROOT)/MinisKit/Resources/NodeMobile/NodeMobile.xcframework/ios-arm64/NodeMobile.framework/Headers"
-        OTHER_LDFLAGS: "-ObjC -lc++" 
+        OTHER_LDFLAGS: "-ObjC -lc++ -lz" 
     dependencies:
       - target: MinisKitWidget
         embed: true
