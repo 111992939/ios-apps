@@ -29,7 +29,7 @@ final class PersonaStore: ObservableObject {
         list.first { $0.id == activeID }
     }
 
-    private func load() {
+    func load() {
         if let d = UserDefaults.standard.data(forKey: key),
            let v = try? JSONDecoder().decode([Persona].self, from: d) {
             list = v
