@@ -1,16 +1,28 @@
 import SwiftUI
 
-/// 通用桌面外壳：Win95 / WinXP / Linux / Material 用
+/// 通用桌面外壳：Win95 / WinXP / Linux / Material
+/// 窗口支持：多开、拖动、改大小、全屏、关闭
 @MainActor
 struct DesktopShell: View {
     let theme: AppTheme
     @EnvironmentObject private var st: AppState
-    @State private var open: AppWindow.Kind?
-    @State private var decorName = ""
 
     private var isXP: Bool { theme == .winxp }
     private var is95: Bool { theme == .win95 }
     private var isLinux: Bool { theme == .linux }
+
+    struct Win: Identifiable {
+        let id = UUID()
+        var kind: AppWindow.Kind
+        var decor: String = ""
+        var pos: CGPoint = .zero
+        var size: CGSize = CGSize(width: 600, height: 400)
+        var full = false
+    }
+
+    @State private var wins: [Win] = []
+    @State private var dragBase: CGPoint?
+    @State private var sizeBase: CGSize?
 
     private let apps: [(name: String, icon: String, kind: AppWindow.Kind, real: Bool)] = [
         ("Lumo", "bubble.left.and.bubble.right.fill", .chat, true),
@@ -27,22 +39,39 @@ struct DesktopShell: View {
     ]
 
     var body: some View {
-        ZStack {
-            background
+        GeometryReader { geo in
+            ZStack {
+                background
 
-            VStack(spacing: 0) {
-                topBar
-                grid
-                    .padding(.top, 14)
-                Spacer()
-                bottomBar
-            }
+                VStack(spacing: 0) {
+                    topBar
+                    grid
+                        .padding(.top, 14)
+                    Spacer()
+                    bottomBar
+                }
 
-            if let k = open {
-                window(k)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                ForEach(wins) { w in
+                    windowView(w, screen: geo.size)
+                }
             }
         }
+    }
+
+    // MARK: 打开窗口
+
+    private func openWin(_ k: AppWindow.Kind, decor: String = "") {
+        if let i = wins.firstIndex(where: { $0.kind == k && $0.decor == decor }) {
+            let w = wins.remove(at: i)
+            wins.append(w)      // 移到最前
+        } else {
+            wins.append(Win(kind: k, decor: decor))
+        }
+    }
+
+    private func modify(_ id: UUID, _ body: (inout Win) -> Void) {
+        guard let i = wins.firstIndex(where: { $0.id == id }) else { return }
+        body(&wins[i])
     }
 
     // MARK: 背景
@@ -121,8 +150,10 @@ struct DesktopShell: View {
                   spacing: 16) {
             ForEach(apps, id: \.name) { a in
                 Button {
-                    if a.real { withAnimation { open = a.kind } }
-                    else { decorName = a.name; withAnimation { open = .decor } }
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        if a.real { openWin(a.kind) }
+                        else { openWin(.decor, decor: a.name) }
+                    }
                 } label: {
                     VStack(spacing: 4) {
                         Image(systemName: a.icon)
@@ -160,17 +191,19 @@ struct DesktopShell: View {
         }
     }
 
-    // MARK: 底部
+    // MARK: 底部 Dock
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
             ForEach([AppWindow.Kind.chat, .engine, .python, .settings], id: \.self) { k in
                 Button {
-                    withAnimation { open = k }
+                    withAnimation(.easeInOut(duration: 0.15)) { openWin(k) }
                 } label: {
                     Image(systemName: iconFor(k))
                         .font(.system(size: 16))
-                        .foregroundStyle(open == k ? Color(red: 1.0, green: 0.62, blue: 0.20) : .white.opacity(0.7))
+                        .foregroundStyle(wins.contains { $0.kind == k }
+                                         ? Color(red: 1.0, green: 0.62, blue: 0.20)
+                                         : .white.opacity(0.7))
                         .frame(width: 40, height: 34)
                 }
                 .buttonStyle(.plain)
@@ -179,7 +212,7 @@ struct DesktopShell: View {
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
         .background(Color.black.opacity(0.35), in: RoundedRectangle(cornerRadius: 14))
-        .padding(.bottom, 8)
+        .padding(.bottom, 26)
     }
 
     private func iconFor(_ k: AppWindow.Kind) -> String {
@@ -194,108 +227,161 @@ struct DesktopShell: View {
 
     // MARK: 窗口
 
-    @ViewBuilder
-    private func window(_ k: AppWindow.Kind) -> some View {
-        GeometryReader { geo in
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    if is95 || isXP {
-                        Text("×")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(.black)
-                            .frame(width: 18, height: 16)
-                            .background(Color(white: 0.78))
-                            .overlay(Rectangle().stroke(Color.gray, lineWidth: 0.5))
-                            .onTapGesture { withAnimation { open = nil } }
-                    } else if isLinux {
-                        Text("×")
-                            .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(.red)
-                            .onTapGesture { withAnimation { open = nil } }
-                    } else {
-                        Circle().fill(Color.red.opacity(0.9)).frame(width: 11, height: 11)
-                            .onTapGesture { withAnimation { open = nil } }
+    private func windowView(_ w: Win, screen: CGSize) -> some View {
+        let width = w.full ? screen.width : w.size.width
+        let height = w.full ? screen.height : w.size.height
+        let cx = w.full ? screen.width / 2 : screen.width / 2 + w.pos.x
+        let cy = w.full ? screen.height / 2 : screen.height / 2 + w.pos.y
+
+        return VStack(spacing: 0) {
+            // 标题栏
+            HStack(spacing: 6) {
+                // 关闭
+                Button {
+                    withAnimation(.easeInOut(duration: 0.15)) {
+                        wins.removeAll { $0.id == w.id }
                     }
-
-                    Spacer()
-
-                    Text(titleOf(k))
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(isLinux ? .white : .primary)
-
-                    Spacer()
-
-                    if is95 || isXP {
-                        Text("□").font(.system(size: 10)).foregroundStyle(.black.opacity(0.5))
-                            .frame(width: 18)
-                    } else {
-                        Image(systemName: "arrow.clockwise").font(.system(size: 10)).foregroundStyle(.secondary)
-                    }
+                } label: {
+                    Text("×")
+                        .font(.system(size: 12, weight: .bold))
+                        .foregroundStyle(isLinux ? .red : (is95 || isXP ? .black : .white))
+                        .frame(width: 20, height: 18)
+                        .background(closeBG)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .background(
-                    isLinux ? AnyShapeStyle(Color(red: 0.09, green: 0.10, blue: 0.11))
-                    : isXP ? AnyShapeStyle(LinearGradient(colors: [Color(red: 0.12, green: 0.35, blue: 0.85),
-                                                                     Color(red: 0.35, green: 0.60, blue: 0.98)],
-                                                           startPoint: .leading, endPoint: .trailing))
-                    : is95 ? AnyShapeStyle(Color(red: 0.0, green: 0.0, blue: 0.5))
-                    : AnyShapeStyle(Color(white: 0.94))
-                )
+                .buttonStyle(.plain)
 
-                content(k)
+                // 全屏
+                Button {
+                    withAnimation(.easeInOut(duration: 0.2)) {
+                        modify(w.id) { $0.full.toggle() }
+                    }
+                } label: {
+                    Text(w.full ? "❐" : "⤢")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(isLinux ? .gray : (is95 || isXP ? .black : .white))
+                        .frame(width: 20, height: 18)
+                        .background(closeBG)
+                }
+                .buttonStyle(.plain)
+
+                Spacer(minLength: 0)
+
+                Text(titleOf(w))
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(isLinux ? .white : (is95 || isXP ? .white : .primary))
+                    .lineLimit(1)
+
+                Spacer(minLength: 0)
+                Color.clear.frame(width: 46, height: 18)
             }
-            .frame(width: min(geo.size.width - 24, 640), height: geo.size.height - 110)
-            .background(isLinux ? Color(red: 0.05, green: 0.055, blue: 0.06) : Color(.systemBackground))
-            .clipShape(RoundedRectangle(cornerRadius: is95 ? 0 : isXP ? 8 : 12, style: .continuous))
-            .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
-            .position(x: geo.size.width / 2, y: geo.size.height / 2 + 8)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 5)
+            .background(titleBG)
+            .contentShape(Rectangle())
+            .gesture(
+                DragGesture()
+                    .onChanged { v in
+                        if dragBase == nil { dragBase = w.pos }
+                        let base = dragBase ?? .zero
+                        modify(w.id) {
+                            $0.pos = CGPoint(x: base.x + v.translation.width,
+                                             y: base.y + v.translation.height)
+                        }
+                    }
+                    .onEnded { _ in dragBase = nil }
+            )
+
+            content(w)
         }
-        .background(Color.black.opacity(0.35).ignoresSafeArea())
+        .frame(width: width, height: height)
+        .background(isLinux ? Color(red: 0.05, green: 0.055, blue: 0.06) : Color(.systemBackground))
+        .clipShape(RoundedRectangle(cornerRadius: is95 ? 0 : isXP ? 8 : 12, style: .continuous))
+        .overlay(alignment: .bottomTrailing) {
+            if !w.full {
+                // 右下角拉柄
+                Image(systemName: "line.diagonal")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 28, height: 28)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture()
+                            .onChanged { v in
+                                if sizeBase == nil { sizeBase = w.size }
+                                let base = sizeBase ?? w.size
+                                modify(w.id) {
+                                    $0.size = CGSize(
+                                        width: max(280, base.width + v.translation.width),
+                                        height: max(200, base.height + v.translation.height))
+                                }
+                            }
+                            .onEnded { _ in sizeBase = nil }
+                    )
+            }
+        }
+        .shadow(color: .black.opacity(0.45), radius: 20, y: 8)
+        .position(x: cx, y: cy)
+        .zIndex(zIndex(w))
     }
 
-    private func titleOf(_ k: AppWindow.Kind) -> String {
-        switch k {
+    private func zIndex(_ w: Win) -> Double {
+        Double(wins.firstIndex(where: { $0.id == w.id }) ?? 0)
+    }
+
+    private var titleBG: AnyShapeStyle {
+        if isLinux { return AnyShapeStyle(Color(red: 0.09, green: 0.10, blue: 0.11)) }
+        if isXP {
+            return AnyShapeStyle(LinearGradient(colors: [Color(red: 0.12, green: 0.35, blue: 0.85),
+                                                          Color(red: 0.35, green: 0.60, blue: 0.98)],
+                                                startPoint: .leading, endPoint: .trailing))
+        }
+        if is95 { return AnyShapeStyle(Color(red: 0.0, green: 0.0, blue: 0.5)) }
+        return AnyShapeStyle(Color(white: 0.94))
+    }
+
+    private var closeBG: AnyShapeStyle {
+        if isLinux { return AnyShapeStyle(Color.white.opacity(0.08)) }
+        if is95 || isXP { return AnyShapeStyle(Color(white: 0.78)) }
+        return AnyShapeStyle(Color.white.opacity(0.18))
+    }
+
+    private func titleOf(_ w: Win) -> String {
+        switch w.kind {
         case .chat: return st.conversations.first { $0.id == st.currentID }?.title ?? "对话"
         case .engine: return "本机引擎"
         case .settings: return "设置"
         case .python: return "Python"
         case .plugins: return "插件"
         case .market: return "DSH 市场"
-        case .decor: return decorName.isEmpty ? "应用" : decorName
+        case .decor: return w.decor.isEmpty ? "应用" : w.decor
         }
     }
 
     @ViewBuilder
-    private func content(_ k: AppWindow.Kind) -> some View {
+    private func content(_ w: Win) -> some View {
         if isLinux {
             Group {
-                switch k {
+                switch w.kind {
                 case .chat: NavigationStack { ChatView() }
                 case .engine: NavigationStack { EngineView() }
                 case .python: NavigationStack { PythonREPLView() }
                 case .settings: NavigationStack { SettingsHubView() }
                 case .plugins: NavigationStack { PluginHubView() }
                 case .market: NavigationStack { DSHMarketView() }
-                case .decor: decorView
+                case .decor: DecorAppHost(name: w.decor)
                 }
             }
             .preferredColorScheme(.dark)
         } else {
-            switch k {
+            switch w.kind {
             case .chat: NavigationStack { ChatView() }
             case .engine: NavigationStack { EngineView() }
             case .python: NavigationStack { PythonREPLView() }
             case .settings: NavigationStack { SettingsHubView() }
             case .plugins: NavigationStack { PluginHubView() }
             case .market: NavigationStack { DSHMarketView() }
-            case .decor: decorView
+            case .decor: DecorAppHost(name: w.decor)
             }
         }
-    }
-
-    @ViewBuilder
-    private var decorView: some View {
-        DecorAppHost(name: decorName)
     }
 }
