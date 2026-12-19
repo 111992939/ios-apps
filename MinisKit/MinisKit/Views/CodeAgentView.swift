@@ -8,6 +8,7 @@ struct CodeAgentView: View {
     @State private var input = ""
     @State private var log: [LogLine] = []
     @State private var showSide = true
+    @State private var showModels = false
     private let commands: [(cmd: String, desc: String)] = [("/new", "新会话"), ("/clear", "清屏"), ("/model", "当前模型"), ("/help", "帮助")]
     @FocusState private var focused: Bool
     @AppStorage("pref.codeFont") private var codeFont: Double = 12
@@ -40,6 +41,43 @@ struct CodeAgentView: View {
             }
         }
         .background(bg)
+        .sheet(isPresented: $showModels) {
+            modelSheet
+        }
+    }
+
+    private var modelSheet: some View {
+        NavigationStack {
+            List {
+                ForEach(st.providers) { p in
+                    Button {
+                        st.currentProviderID = p.id
+                        log.append(LogLine(kind: .ok, text: "已切换模型：\(p.name) · \(p.model)"))
+                        showModels = false
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(p.name).foregroundStyle(.primary)
+                                Text(p.model)
+                                    .font(.system(size: 11, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            if p.id == st.current?.id {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationTitle("选择模型")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { showModels = false }
+                }
+            }
+        }
     }
 
     // MARK: 左侧会话
@@ -113,13 +151,23 @@ struct CodeAgentView: View {
             }
             .buttonStyle(.plain)
 
-            Text(st.current?.name ?? "模型")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(fg)
-            Text(st.current?.model ?? "")
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(dim)
-                .lineLimit(1)
+            Button {
+                showModels = true
+            } label: {
+                HStack(spacing: 5) {
+                    Text(st.current?.name ?? "模型")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(fg)
+                    Text(st.current?.model ?? "")
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(dim)
+                        .lineLimit(1)
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 9))
+                        .foregroundStyle(dim)
+                }
+            }
+            .buttonStyle(.plain)
 
             Spacer()
 
