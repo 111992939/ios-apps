@@ -39,6 +39,7 @@ final class PluginWatcher {
 
         PluginStore.shared.load()
         applyConfigIfNeeded(dir)
+        CreativeSession.shared.checkFiles()
     }
 
     /// 读 lumo.config.json，按字段改偏好
