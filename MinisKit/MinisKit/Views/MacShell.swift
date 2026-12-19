@@ -11,6 +11,16 @@ struct MacShell: View {
     @State private var now = Date()
 
     /// 用 emoji 当图标（iOS 上渲染成彩色，最接近 App 图标）
+    /// 桌面真应用（点开对应窗口）
+    private let realApps: [(name: String, img: String, kind: AppWindow.Kind)] = [
+        ("Lumo", "chat", .chat),
+        ("设置", "settings", .settings),
+        ("引擎", "monitor", .engine),
+        ("Python", "terminal", .python),
+        ("插件", "todo", .plugins),
+        ("市场", "settings", .market)
+    ]
+
     private let decorApps: [(name: String, icon: String)] = [
         ("访达", "finder"),
         ("邮件", "mail"),
@@ -143,6 +153,28 @@ struct MacShell: View {
 
     private var desktopIcons: some View {
         VStack(alignment: .trailing, spacing: 14) {
+            ForEach(realApps, id: \.name) { a in
+                Button {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        activeWindow = a.kind
+                        windowOpen = true
+                    }
+                } label: {
+                    VStack(spacing: 3) {
+                        iconImg(a.img)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: 46, height: 46)
+                            .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                        Text(a.name)
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.95))
+                            .shadow(color: .black.opacity(0.7), radius: 2)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+            Divider().frame(width: 46).overlay(Color.white.opacity(0.25))
             ForEach(decorApps, id: \.name) { a in
                 Button {
                     withAnimation(.easeInOut(duration: 0.18)) {
