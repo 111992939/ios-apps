@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// 编程终端（opencode 风格）：$ 提示符输入任务，AI 执行步骤以终端日志形式流出
+/// 编程（opencode 风格）：左侧会话列表 + 中间对话流 + 底部命令输入
 @MainActor
 struct CodeAgentView: View {
     @EnvironmentObject private var st: AppState
     @StateObject private var engine = ChatEngine()
     @State private var input = ""
     @State private var log: [LogLine] = []
+    @State private var showSide = true
     @FocusState private var focused: Bool
     @AppStorage("pref.codeFont") private var codeFont: Double = 12
 
@@ -14,88 +15,149 @@ struct CodeAgentView: View {
         let id = UUID()
         let kind: Kind
         let text: String
-        enum Kind { case cmd, out, tool, ok, err }
+        enum Kind { case cmd, out, tool, ok, err, info }
     }
 
-    private let bg = Color(red: 0.055, green: 0.063, blue: 0.086)
+    private let bg = Color(red: 0.094, green: 0.094, blue: 0.102)
+    private let panel = Color(red: 0.125, green: 0.125, blue: 0.137)
+    private let fg = Color(red: 0.89, green: 0.89, blue: 0.91)
+    private let dim = Color(red: 0.55, green: 0.55, blue: 0.60)
+    private let accent = Color(red: 1.0, green: 0.62, blue: 0.20)
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 4) {
-                        if log.isEmpty {
-                            Text("""
-                            opencode-style 工作台
-                            ─────────────────────
-                            输入任务，AI 会调用工具改文件、跑命令。
-                            例：把 work/index.html 改成暗色主题
-                            """)
-                            .font(.system(size: codeFont, design: .monospaced))
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 20)
-                        }
-                        ForEach(log) { l in
-                            line(l).id(l.id)
-                        }
-                        if st.busy {
-                            HStack(spacing: 6) {
-                                ProgressView().scaleEffect(0.5)
-                                Text(st.statusText.isEmpty ? "运行中…" : st.statusText)
-                                    .font(.system(size: codeFont, design: .monospaced))
-                                    .foregroundStyle(.secondary)
-                            }
-                            .id("busy")
-                        }
-                        Color.clear.frame(height: 1).id("end")
-                    }
-                    .padding(12)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .background(bg)
-                .onChange(of: log.count) { _, _ in
-                    withAnimation { proxy.scrollTo("end", anchor: .bottom) }
-                }
-                .onChange(of: st.busy) { _, _ in
-                    withAnimation { proxy.scrollTo("end", anchor: .bottom) }
-                }
+        HStack(spacing: 0) {
+            if showSide {
+                sideList
+                    .transition(.move(edge: .leading))
             }
+            VStack(spacing: 0) {
+                topBar
+                logView
+                inputBar
+            }
+        }
+        .background(bg)
+        .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
 
+    // MARK: 左侧会话
+
+    private var sideList: some View {
+        VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Text("$")
-                    .font(.system(size: codeFont, design: .monospaced))
-                    .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.5))
-                TextField("", text: $input)
-                    .font(.system(size: codeFont, design: .monospaced))
-                    .foregroundStyle(.white)
-                    .tint(.green)
-                    .focused($focused)
-                    .autocorrectionDisabled()
-                    .textInputAutocapitalization(.never)
-                    .onSubmit { send() }
+                Image(systemName: "chevron.left.forwardslash.chevron.right")
+                    .font(.system(size: 11))
+                    .foregroundStyle(accent)
+                Text("会话")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(dim)
+                Spacer()
                 Button {
-                    if st.busy { engine.stop(st); return }
-                    send()
+                    st.newConversation()
+                    log.removeAll()
                 } label: {
-                    Image(systemName: st.busy ? "stop.circle.fill" : "arrow.up.circle.fill")
-                        .font(.system(size: 18))
-                        .foregroundStyle(st.busy ? .red : .green.opacity(0.9))
+                    Image(systemName: "plus")
+                        .font(.system(size: 12))
+                        .foregroundStyle(dim)
                 }
                 .buttonStyle(.plain)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 9)
-            .background(Color(red: 0.09, green: 0.10, blue: 0.13))
-        }
-        .navigationTitle("编程终端")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("清空") {
-                    log.removeAll()
-                    st.clearChat()
+            .padding(.vertical, 8)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(st.conversations.prefix(50)) { c in
+                        Button {
+                            st.switchTo(c.id)
+                            log.removeAll()
+                        } label: {
+                            HStack(spacing: 5) {
+                                Circle()
+                                    .fill(c.id == st.currentID ? accent : dim.opacity(0.4))
+                                    .frame(width: 5, height: 5)
+                                Text(c.title)
+                                    .font(.system(size: 11.5))
+                                    .foregroundStyle(c.id == st.currentID ? fg : dim)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 5)
+                            .background(c.id == st.currentID
+                                        ? Color.white.opacity(0.06)
+                                        : Color.clear)
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
-                .font(.footnote)
+                .padding(.vertical, 4)
+            }
+        }
+        .frame(width: 170)
+        .background(panel)
+    }
+
+    // MARK: 顶部条
+
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) { showSide.toggle() }
+            } label: {
+                Image(systemName: "sidebar.left")
+                    .font(.system(size: 13))
+                    .foregroundStyle(dim)
+            }
+            .buttonStyle(.plain)
+
+            Text(st.current?.name ?? "模型")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(fg)
+            Text(st.current?.model ?? "")
+                .font(.system(size: 11, design: .monospaced))
+                .foregroundStyle(dim)
+                .lineLimit(1)
+
+            Spacer()
+
+            if st.busy {
+                ProgressView().scaleEffect(0.5)
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(panel)
+    }
+
+    // MARK: 日志
+
+    private var logView: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 4) {
+                    if log.isEmpty {
+                        Text("""
+                        opencode · 编程终端
+                        ─────────────────
+                        > 输入任务，回车执行
+                        > /new 新会话   /clear 清屏   /help 帮助
+                        """)
+                        .font(.system(size: codeFont, design: .monospaced))
+                        .foregroundStyle(dim)
+                        .padding(.top, 24)
+                    }
+                    ForEach(log) { l in
+                        line(l).id(l.id)
+                    }
+                    Color.clear.frame(height: 1).id("end")
+                }
+                .padding(12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .background(bg)
+            .onChange(of: log.count) { _, _ in
+                withAnimation { proxy.scrollTo("end", anchor: .bottom) }
             }
         }
     }
@@ -104,27 +166,61 @@ struct CodeAgentView: View {
     private func line(_ l: LogLine) -> some View {
         switch l.kind {
         case .cmd:
-            Text("$ " + l.text)
+            Text("> " + l.text)
                 .font(.system(size: codeFont, design: .monospaced))
-                .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.5))
+                .foregroundStyle(accent)
         case .out:
             Text(l.text)
                 .font(.system(size: codeFont, design: .monospaced))
-                .foregroundStyle(.white.opacity(0.92))
+                .foregroundStyle(fg)
                 .textSelection(.enabled)
         case .tool:
-            Text("⚙ " + l.text)
+            Text("  ⚙ " + l.text)
                 .font(.system(size: codeFont, design: .monospaced))
                 .foregroundStyle(Color(red: 0.65, green: 0.65, blue: 0.85))
         case .ok:
-            Text("✓ " + l.text)
+            Text("  ✓ " + l.text)
                 .font(.system(size: codeFont, design: .monospaced))
-                .foregroundStyle(.green)
+                .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.55))
         case .err:
-            Text("✗ " + l.text)
+            Text("  ✗ " + l.text)
                 .font(.system(size: codeFont, design: .monospaced))
                 .foregroundStyle(Color(red: 1.0, green: 0.48, blue: 0.45))
+        case .info:
+            Text(l.text)
+                .font(.system(size: codeFont, design: .monospaced))
+                .foregroundStyle(dim)
         }
+    }
+
+    // MARK: 输入
+
+    private var inputBar: some View {
+        HStack(spacing: 6) {
+            Text(">")
+                .font(.system(size: codeFont, design: .monospaced))
+                .foregroundStyle(accent)
+            TextField("", text: $input)
+                .font(.system(size: codeFont, design: .monospaced))
+                .foregroundStyle(fg)
+                .tint(accent)
+                .focused($focused)
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .onSubmit { send() }
+            Button {
+                if st.busy { engine.stop(st); return }
+                send()
+            } label: {
+                Image(systemName: st.busy ? "stop.circle.fill" : "arrow.up.circle.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(st.busy ? .red : accent)
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .background(panel)
     }
 
     private func send() {
@@ -133,15 +229,33 @@ struct CodeAgentView: View {
         guard !t.isEmpty else { return }
         input = ""
         focused = false
-        log.append(LogLine(kind: .cmd, text: t))
 
+        if t.hasPrefix("/") {
+            log.append(LogLine(kind: .cmd, text: t))
+            switch t.lowercased() {
+            case "/help":
+                log.append(LogLine(kind: .info,
+                    text: "/new 新会话  /clear 清屏  /model 模型  /help"))
+            case "/new":
+                st.newConversation(); log.removeAll()
+            case "/clear":
+                log.removeAll()
+            case "/model":
+                log.append(LogLine(kind: .info,
+                    text: st.current.map { "\($0.name) · \($0.model)" } ?? "未配置模型"))
+            default:
+                log.append(LogLine(kind: .err, text: "未知命令：\(t)"))
+            }
+            return
+        }
+
+        log.append(LogLine(kind: .cmd, text: t))
         let before = st.messages.count
         engine.draft = t
         engine.send(st)
         watch(before)
     }
 
-    /// 跟随对话变化，把工具调用与结果转成终端行
     private func watch(_ before: Int) {
         Task {
             var seen = before
@@ -150,7 +264,7 @@ struct CodeAgentView: View {
                 if st.messages.count > seen {
                     let start = min(seen, st.messages.count)
                     for m in st.messages[start...] {
-                        if m.role == .assistant, m.text.isEmpty == false, !m.toolCalls.isEmpty {
+                        if m.role == .assistant, !m.toolCalls.isEmpty {
                             for tc in m.toolCalls {
                                 log.append(LogLine(kind: .tool, text: summarize(tc)))
                             }
