@@ -8,6 +8,7 @@ struct CodeAgentView: View {
     @State private var input = ""
     @State private var log: [LogLine] = []
     @State private var showSide = true
+    private let commands: [(cmd: String, desc: String)] = [("/new", "新会话"), ("/clear", "清屏"), ("/model", "当前模型"), ("/help", "帮助")]
     @FocusState private var focused: Bool
     @AppStorage("pref.codeFont") private var codeFont: Double = 12
 
@@ -17,6 +18,8 @@ struct CodeAgentView: View {
         let text: String
         enum Kind { case cmd, out, tool, ok, err, info }
     }
+
+    private let banner = "      ██╗   ██╗███╗   ███╗ ██████╗\n      ██║   ██║████╗ ████║██╔═══██╗\n      ██║   ██║██╔████╔██║██║   ██║\n      ██║   ██║██║╚██╔╝██║██║   ██║\n      ╚██████╔╝██║ ╚═╝ ██║╚██████╔╝\n       ╚═════╝ ╚═╝     ╚═╝ ╚═════╝"
 
     private let bg = Color(red: 0.094, green: 0.094, blue: 0.102)
     private let panel = Color(red: 0.125, green: 0.125, blue: 0.137)
@@ -37,7 +40,6 @@ struct CodeAgentView: View {
             }
         }
         .background(bg)
-        .ignoresSafeArea(.keyboard, edges: .bottom)
     }
 
     // MARK: 左侧会话
@@ -137,6 +139,9 @@ struct CodeAgentView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 4) {
                     if log.isEmpty {
+                        Text(banner)
+                            .font(.system(size: 7.5, design: .monospaced))
+                            .foregroundStyle(accent)
                         Text("""
                         opencode · 编程终端
                         ─────────────────
@@ -196,6 +201,21 @@ struct CodeAgentView: View {
     // MARK: 输入
 
     private var inputBar: some View {
+        VStack(spacing: 0) {
+            if input.hasPrefix("/") && !input.contains(" ") {
+                let matches = commands.filter { $0.cmd.hasPrefix(input.lowercased()) }
+                if !matches.isEmpty {
+                    HStack(spacing: 10) {
+                        ForEach(matches, id: \.cmd) { c in
+                            Button { input = c.cmd } label: {
+                                Text(c.cmd).font(.system(size: 11, design: .monospaced)).foregroundStyle(accent)
+                                Text(c.desc).font(.system(size: 11)).foregroundStyle(dim)
+                            }.buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                }
+            }
         HStack(spacing: 6) {
             Text(">")
                 .font(.system(size: codeFont, design: .monospaced))
@@ -221,6 +241,7 @@ struct CodeAgentView: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 9)
         .background(panel)
+        }
     }
 
     private func send() {
