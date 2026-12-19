@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct NodeView: View {
     @ObservedObject private var node = NodeRunner.shared
+    @ObservedObject private var dsh = DSHBridge.shared
     @State private var out = ""
 
     var body: some View {
@@ -40,6 +41,33 @@ struct NodeView: View {
                 } label: {
                     Label("查看输出", systemImage: "doc.text")
                 }
+            }
+
+            Section {
+                HStack {
+                    Text("DSH 插件宿主")
+                    Spacer()
+                    Text(dsh.running ? "运行中" : "未启动")
+                        .foregroundStyle(dsh.running ? .green : .secondary)
+                }
+                HStack {
+                    Text("已注册工具")
+                    Spacer()
+                    Text(dsh.toolNames.isEmpty
+                         ? "0（把插件放进 dsh/plugins）"
+                         : "\(dsh.toolNames.count) 个")
+                        .foregroundStyle(.secondary)
+                }
+                Button {
+                    dsh.start()
+                } label: {
+                    Label("启动 DSH 插件宿主", systemImage: "play.circle")
+                }
+                .disabled(dsh.running)
+            } header: {
+                Text("DSH 插件")
+            } footer: {
+                Text("把 DSH 插件的 npm 包解压到 Documents/dsh/plugins/<名字>/（含 index.js）。启动后它们注册的工具会以 dsh_ 前缀出现在对话工具里。")
             }
 
             Section {
