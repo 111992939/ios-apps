@@ -8,6 +8,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     case linux
     case macos
     case material
+    case pseudo
 
     var id: String { rawValue }
 
@@ -19,6 +20,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .linux:    return "Linux 终端"
         case .macos:    return "macOS"
         case .material: return "Material"
+        case .pseudo:   return "伪系统桌面"
         }
     }
 
@@ -30,6 +32,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .linux:    return "黑底绿字、等宽、直角"
         case .macos:    return "大圆角、半透明、细边"
         case .material: return "胶囊形、纯色、大阴影"
+        case .pseudo:   return "假系统主屏 + Lumo 一个真应用"
         }
     }
 
@@ -85,7 +88,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
                 userBubbleBG: nil,
                 onDarkText: nil)
 
-        case .material:
+        case .pseudo, .material:
             return ThemeStyle(
                 bubbleRadius: 20, inputRadius: 26, buttonRadius: 26,
                 borderWidth: 0, bevel: false, shadow: true,
