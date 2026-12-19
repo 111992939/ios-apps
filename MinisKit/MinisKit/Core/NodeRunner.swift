@@ -46,26 +46,45 @@ final class NodeRunner: ObservableObject {
         print("node_start returned \(rc)")
     }
 
-    /// 异步启动
+    /// 异步启动（照 nodejs-mobile 官方做法：独立线程 + 2MB 栈 + 连续内存 argv）
     func start() {
         guard !running else { return }
         running = true
         lastError = nil
         let p = entry.path
 
-        DispatchQueue.global(qos: .userInitiated).async {
-            let a0 = strdup("node")
-            let a1 = strdup(p)
-            var argv: [UnsafeMutablePointer<CChar>?] = [a0, a1, nil]
-            let rc = node_start(2, &argv)
+        let args = ["node", p]
+        var total = 0
+        for a in args { total += a.utf8.count + 1 }
 
+        // argv 必须放在一块连续内存里
+        let buf = UnsafeMutablePointer<CChar>.allocate(capacity: total)
+        var ptrs = [UnsafeMutablePointer<CChar>?]()
+        ptrs.reserveCapacity(args.count + 1)
+
+        var offset = 0
+        for a in args {
+            let bytes = Array(a.utf8)
+            for (i, b) in bytes.enumerated() {
+                buf[offset + i] = CChar(bitPattern: b)
+            }
+            buf[offset + bytes.count] = 0
+            ptrs.append(buf + offset)
+            offset += bytes.count + 1
+        }
+        ptrs.append(nil)
+
+        let t = Thread { [weak self] in
+            let rc = node_start(Int32(args.count), &ptrs)
+            buf.deallocate()
             Task { @MainActor in
-                self.running = false
-                if rc != 0 {
-                    self.lastError = "node 退出码 \(rc)"
-                }
+                self?.running = false
+                if rc != 0 { self?.lastError = "node 退出码 \(rc)" }
             }
         }
+        t.stackSize = 2 * 1024 * 1024
+        t.name = "lumo-node"
+        t.start()
     }
 
     /// 看上一次脚本是否写了输出
