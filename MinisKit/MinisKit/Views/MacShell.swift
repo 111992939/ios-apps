@@ -9,13 +9,14 @@ struct MacShell: View {
     @State private var decorName = ""
     @State private var now = Date()
 
-    private let decorApps: [(name: String, icon: String, color: Color)] = [
-        ("访达", "face.smiling.inverse", .blue),
-        ("Safari", "safari.fill", .cyan),
-        ("邮件", "envelope.fill", .blue),
-        ("日历", "calendar", .red),
-        ("照片", "photo.fill", .orange),
-        ("废纸篓", "trash.fill", .gray)
+    /// 用 emoji 当图标（iOS 上渲染成彩色，最接近 App 图标）
+    private let decorApps: [(name: String, emoji: String)] = [
+        ("访达", "🗂️"),
+        ("Safari", "🧭"),
+        ("邮件", "✉️"),
+        ("日历", "📅"),
+        ("照片", "🌺"),
+        ("废纸篓", "🗑️")
     ]
 
     var body: some View {
@@ -139,13 +140,12 @@ struct MacShell: View {
                     activeWindow = .decor
                 } label: {
                     VStack(spacing: 3) {
-                        Image(systemName: a.icon)
-                            .font(.system(size: 18))
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(a.color.gradient,
-                                        in: RoundedRectangle(cornerRadius: 9, style: .continuous))
-                            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        Text(a.emoji)
+                            .font(.system(size: 30))
+                            .frame(width: 46, height: 46)
+                            .background(Color.white.opacity(0.14),
+                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                            .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
                         Text(a.name)
                             .font(.system(size: 9))
                             .foregroundStyle(.white.opacity(0.95))
@@ -231,9 +231,8 @@ struct MacShell: View {
     private var decorView: some View {
         VStack(spacing: 12) {
             Spacer()
-            Image(systemName: decorApps.first { $0.name == decorName }?.icon ?? "app.fill")
-                .font(.system(size: 40))
-                .foregroundStyle(.secondary)
+            Text(decorApps.first { $0.name == decorName }?.emoji ?? "📱")
+                .font(.system(size: 52))
             Text(decorName.isEmpty ? "应用" : decorName)
                 .font(.system(size: 17, weight: .semibold))
             Text("这是桌面装饰，不是真的应用")
@@ -315,11 +314,11 @@ struct MacShell: View {
 
     private var dock: some View {
         HStack(spacing: 14) {
-            dockIcon("对话", "bubble.left.and.bubble.right.fill", .blue, .chat)
-            dockIcon("引擎", "cpu.fill", .teal, .engine)
-            dockIcon("Python", "chevron.left.forwardslash.chevron.right", .green, .python)
-            dockIcon("插件", "puzzlepiece.extension.fill", .purple, .plugins)
-            dockIcon("设置", "gearshape.fill", .gray, .settings)
+            dockIcon("对话", "💬", .blue, .chat)
+            dockIcon("引擎", "⚙️", .teal, .engine)
+            dockIcon("Python", "🐍", .green, .python)
+            dockIcon("插件", "🧩", .purple, .plugins)
+            dockIcon("设置", "🔧", .gray, .settings)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
@@ -331,16 +330,15 @@ struct MacShell: View {
         .padding(.bottom, 8)
     }
 
-    private func dockIcon(_ title: String, _ icon: String,
+    private func dockIcon(_ title: String, _ emoji: String,
                           _ color: Color, _ kind: AppWindow.Kind) -> some View {
         Button {
             activeWindow = kind
         } label: {
-            Image(systemName: icon)
-                .font(.system(size: 17))
-                .foregroundStyle(.white)
-                .frame(width: 40, height: 40)
-                .background(color.gradient, in: RoundedRectangle(cornerRadius: 10))
+            Text(emoji)
+                .font(.system(size: 26))
+                .frame(width: 42, height: 42)
+                .background(color.gradient, in: RoundedRectangle(cornerRadius: 11))
                 .overlay(alignment: .bottom) {
                     if activeWindow == kind {
                         Circle().fill(Color.white).frame(width: 4, height: 4)
