@@ -19,15 +19,37 @@ final class CreativeSession: NSObject, ObservableObject {
             .appendingPathComponent("creative", isDirectory: true)
     }
 
+    private let tplVersion = "2"
+
+    /// 启动时检查内置模板版本；不一致就把旧页面备份到 backup/ 再用新模板替换
     func installTemplateIfNeeded() {
         let fm = FileManager.default
         try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
         let target = dir.appendingPathComponent("index.html")
-        guard !fm.fileExists(atPath: target.path) else { return }
-        if let src = Bundle.main.url(forResource: "creative", withExtension: nil)?
-            .appendingPathComponent("index.html") {
+        let verFile = dir.appendingPathComponent(".version")
+        let cur = (try? String(contentsOf: verFile, encoding: .utf8)) ?? ""
+        let bdir = Bundle.main.url(forResource: "creative", withExtension: nil)
+
+        if cur == tplVersion && fm.fileExists(atPath: target.path) { return }
+
+        // 旧版备份到 backup/
+        if fm.fileExists(atPath: target.path) {
+            let backup = dir.appendingPathComponent("backup", isDirectory: true)
+            try? fm.createDirectory(at: backup, withIntermediateDirectories: true)
+            let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+            let dst = backup.appendingPathComponent("index-\(f.string(from: Date())).html")
+            try? fm.copyItem(at: target, to: dst)
+        }
+
+        if let src = bdir?.appendingPathComponent("cyber.html"),
+           fm.fileExists(atPath: src.path) {
+            try? fm.removeItem(at: target)
+            try? fm.copyItem(at: src, to: target)
+        } else if let src = bdir?.appendingPathComponent("index.html"),
+                  !fm.fileExists(atPath: target.path) {
             try? fm.copyItem(at: src, to: target)
         }
+        try? tplVersion.write(to: verFile, atomically: true, encoding: .utf8)
     }
 
     func attach(_ w: WKWebView) {
