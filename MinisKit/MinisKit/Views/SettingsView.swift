@@ -87,6 +87,19 @@ struct SettingsView: View {
                     Text("超过阈值后，较早的消息会被模型总结成一段摘要再发送；对话记录本身不会删除。")
                 }
 
+                Section {
+                    Toggle("流式输出", isOn: Binding(
+                        get: { UserDefaults.standard.object(forKey: "pref.streaming") == nil
+                            ? true
+                            : UserDefaults.standard.bool(forKey: "pref.streaming") },
+                        set: { UserDefaults.standard.set($0, forKey: "pref.streaming") }
+                    ))
+                } header: {
+                    Text("回复方式")
+                } footer: {
+                    Text("开：逐字显示（推荐）。关：等全部生成完再一次性出现，网络不稳时更不容易断。")
+                }
+
                 Section("关于") {
                     row("工具数量", "\(ToolRunner.specs.count)")
                     row("控制台", "JavaScriptCore 内置")
