@@ -27,12 +27,21 @@ final class NodeRunner: ObservableObject {
     func seedScript() {
         guard !FileManager.default.fileExists(atPath: entry.path) else { return }
         let demo = """
-        // 这个脚本在 NodeMobile 里跑
+        // 这个脚本在 NodeMobile 里跑（CommonJS）
         const fs = require('fs');
         const path = require('path');
-        const out = path.join(__dirname, 'node-output.txt');
-        fs.writeFileSync(out, 'Node ' + process.version + ' 跑起来了\\n');
-        console.log('hello from node', process.version);
+        const log = path.join(__dirname, 'node-log.txt');
+
+        try {
+          fs.writeFileSync(log, 'node ' + process.version + ' 已启动\\n');
+          fs.appendFileSync(log, 'cwd=' + process.cwd() + '\\n');
+          fs.appendFileSync(log, '平台=' + process.platform + '\\n');
+          fs.appendFileSync(log, 'fs 可用: ' + typeof fs.readFileSync + '\\n');
+          fs.writeFileSync(path.join(__dirname, 'node-output.txt'),
+            'Node ' + process.version + ' 跑起来了');
+        } catch (e) {
+          // 连日志都写不了说明 fs 有问题
+        }
         """
         try? demo.write(to: entry, atomically: true, encoding: .utf8)
     }
