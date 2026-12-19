@@ -43,25 +43,13 @@ final class DSHBridge: ObservableObject {
         let host = hostScript.path
         let rootPath = root.path
         let args = ["node", host, rootPath]
-
-        var total = 0
-        for a in args { total += a.utf8.count + 1 }
-
-        let buf = UnsafeMutablePointer<CChar>.allocate(capacity: total)
-        var ptrs = [UnsafeMutablePointer<CChar>?]()
-        var offset = 0
-        for a in args {
-            let bytes = Array(a.utf8)
-            for (i, b) in bytes.enumerated() { buf[offset + i] = CChar(bitPattern: b) }
-            buf[offset + bytes.count] = 0
-            ptrs.append(buf + offset)
-            offset += bytes.count + 1
-        }
-        ptrs.append(nil)
+        let cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) }
+        let argv = UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>.allocate(capacity: args.count + 1)
+        for (i, a) in cArgs.enumerated() { argv[i] = a }
+        argv[args.count] = nil
 
         let t = Thread { [weak self] in
-            let rc = node_start(Int32(args.count), &ptrs)
-            buf.deallocate()
+            let rc = node_start(Int32(args.count), argv)
             Task { @MainActor in
                 self?.running = false
                 self?.log.append("node 退出码 \(rc)")
