@@ -143,10 +143,40 @@ struct DSHMarketView: View {
 struct DSHPluginDetail: View {
     let plugin: DSHPlugin
     @Environment(\.dismiss) private var dismiss
+    @State private var installMsg = ""
+    @State private var installing = false
 
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Button {
+                        Task {
+                            installing = true
+                            installMsg = "下载中…"
+                            installMsg = await PluginInstaller.install(plugin.name)
+                            installing = false
+                        }
+                    } label: {
+                        HStack {
+                            Label(installing ? "安装中…" : "安装到 Lumo",
+                                  systemImage: "arrow.down.circle.fill")
+                            if installing { ProgressView().scaleEffect(0.7) }
+                        }
+                    }
+                    .disabled(installing)
+
+                    if !installMsg.isEmpty {
+                        Text(installMsg)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("装进 Lumo")
+                } footer: {
+                    Text("下载 npm 包解压到 Documents/dsh/plugins/，然后在「Node 运行时」里启动宿主。")
+                }
+
                 Section {
                     Text(plugin.name)
                         .font(.system(.body, design: .monospaced))
