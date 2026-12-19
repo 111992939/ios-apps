@@ -371,8 +371,16 @@ struct SettingsHubView: View {
         Image(systemName: name)
             .font(.system(size: 15, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 28, height: 28)
-            .background(color, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .frame(width: 29, height: 29)
+            .background(
+                LinearGradient(colors: [color.opacity(0.95), color.opacity(0.72)],
+                               startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: 7.5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 7.5, style: .continuous)
+                    .stroke(Color.white.opacity(0.22), lineWidth: 0.5)
+            }
+            .shadow(color: color.opacity(0.35), radius: 2, y: 1)
     }
 
     private func row(_ k: String, _ v: String) -> some View {
