@@ -35,6 +35,8 @@ targets:
         type: folder
       - path: MinisKit/Resources/node
         type: folder
+      - path: MinisKit/Resources/plugin-runtime
+        type: folder
       - path: Shared/LumoActivity.swift
     settings:
       base:
