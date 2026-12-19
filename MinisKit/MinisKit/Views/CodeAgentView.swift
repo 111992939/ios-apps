@@ -93,7 +93,7 @@ struct CodeAgentView: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("清空") {
                     log.removeAll()
-                    st.clearMessages()
+                    st.clearChat()
                 }
                 .font(.footnote)
             }
