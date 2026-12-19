@@ -174,7 +174,7 @@ struct DSHPluginDetail: View {
                 } header: {
                     Text("装进 Lumo")
                 } footer: {
-                    Text("下载 npm 包解压到 Documents/dsh/plugins/，然后在「Node 运行时」里启动宿主。")
+                    Text("安装后去「设置 → 插件 → Node 运行时」点「启动 DSH 插件宿主」，工具会出现在对话里。")
                 }
 
                 Section {
