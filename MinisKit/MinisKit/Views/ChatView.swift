@@ -238,6 +238,7 @@ final class ChatEngine: ObservableObject {
         }
         let dev = UserDefaults.standard
         var maxRounds = dev.object(forKey: "pref.maxRounds") as? Int ?? 8
+        if maxRounds < 0 { maxRounds = 99999 }   // -1 = 无限制
         if dev.bool(forKey: "dev.singleRound") { maxRounds = 1 }
         if let custom = dev.object(forKey: "dev.maxRounds") as? Int, custom > 0 {
             maxRounds = custom
