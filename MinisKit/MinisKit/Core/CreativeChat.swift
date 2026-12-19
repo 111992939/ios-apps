@@ -19,6 +19,22 @@ final class CreativeSession: NSObject, ObservableObject {
             .appendingPathComponent("creative", isDirectory: true)
     }
 
+    private var didAutoBackup = false
+
+    /// 每次打开 App 时自动备份一份 index.html 到 backup/
+    func autoBackup() {
+        guard !didAutoBackup else { return }
+        didAutoBackup = true
+        let fm = FileManager.default
+        let src = dir.appendingPathComponent("index.html")
+        guard fm.fileExists(atPath: src.path) else { return }
+        let bdir = dir.appendingPathComponent("backup", isDirectory: true)
+        try? fm.createDirectory(at: bdir, withIntermediateDirectories: true)
+        let f = DateFormatter(); f.dateFormat = "yyyyMMdd-HHmmss"
+        let dst = bdir.appendingPathComponent("index-\(f.string(from: Date())).html")
+        try? fm.copyItem(at: src, to: dst)
+    }
+
     private let tplVersion = "2"
 
     /// 启动时检查内置模板版本；不一致就把旧页面备份到 backup/ 再用新模板替换
