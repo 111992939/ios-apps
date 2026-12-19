@@ -26,6 +26,9 @@ struct MacShell: View {
                     .transition(.move(edge: .leading))
                 }
 
+                // 桌面图标（点击打开）
+                desktopIcons(size: geo.size)
+
                 // 窗口
                 windowLayer(size: geo.size)
 
@@ -60,6 +63,68 @@ struct MacShell: View {
             }
         }
         .ignoresSafeArea(.keyboard, edges: .bottom)
+    }
+
+    /// 桌面图标：像 Windows/macOS 桌面一样点开窗口
+    private func desktopIcons(size: CGSize) -> some View {
+        let cols = [AppWindow.Kind.chat, .engine, .python, .settings, .plugins, .market]
+        return VStack(alignment: .leading, spacing: 16) {
+            ForEach(0..<cols.count, id: \.self) { i in
+                let k = cols[i]
+                Button {
+                    activeWindow = k
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: iconFor(k))
+                            .font(.system(size: 22))
+                            .foregroundStyle(.white)
+                            .frame(width: 44, height: 44)
+                            .background(colorFor(k).gradient,
+                                        in: RoundedRectangle(cornerRadius: 11))
+                            .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
+                        Text(labelFor(k))
+                            .font(.system(size: 9, weight: .medium))
+                            .foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.6), radius: 2)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .position(x: size.width - 52, y: size.height / 2 - 20)
+    }
+
+    private func iconFor(_ k: AppWindow.Kind) -> String {
+        switch k {
+        case .chat:     return "bubble.left.and.bubble.right.fill"
+        case .engine:   return "cpu.fill"
+        case .python:   return "chevron.left.forwardslash.chevron.right"
+        case .settings: return "gearshape.fill"
+        case .plugins:  return "puzzlepiece.extension.fill"
+        case .market:   return "shippingbox.fill"
+        }
+    }
+
+    private func colorFor(_ k: AppWindow.Kind) -> Color {
+        switch k {
+        case .chat:     return .blue
+        case .engine:   return .teal
+        case .python:   return .green
+        case .settings: return .gray
+        case .plugins:  return .purple
+        case .market:   return .orange
+        }
+    }
+
+    private func labelFor(_ k: AppWindow.Kind) -> String {
+        switch k {
+        case .chat:     return "对话"
+        case .engine:   return "引擎"
+        case .python:   return "Python"
+        case .settings: return "设置"
+        case .plugins:  return "插件"
+        case .market:   return "市场"
+        }
     }
 
     // MARK: 桌面背景
@@ -243,6 +308,8 @@ struct MacShell: View {
         case .engine:   return "本机引擎"
         case .settings: return "设置"
         case .python:   return "Python"
+        case .plugins:  return "插件"
+        case .market:   return "DSH 市场"
         }
     }
 
@@ -253,6 +320,8 @@ struct MacShell: View {
         case .engine:   NavigationStack { EngineView() }
         case .settings: NavigationStack { SettingsHubView() }
         case .python:   NavigationStack { PythonREPLView() }
+        case .plugins:  NavigationStack { PluginsView() }
+        case .market:   NavigationStack { DSHMarketView() }
         }
     }
 
@@ -307,7 +376,7 @@ struct MacShell: View {
 
 /// 桌面上能打开的窗口类型
 enum AppWindow {
-    enum Kind { case chat, engine, settings, python }
+    enum Kind { case chat, engine, settings, python, plugins, market }
 }
 
 /// 外壳共享状态
