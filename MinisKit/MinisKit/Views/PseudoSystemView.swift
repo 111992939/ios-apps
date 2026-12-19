@@ -133,6 +133,7 @@ struct PseudoSystemView: View {
 
     private func appIcon(_ a: PApp) -> some View {
         VStack(spacing: 5) {
+            Group {
             if let ui = imgFor(a.name) {
                 Image(uiImage: ui)
                     .resizable()
@@ -146,6 +147,7 @@ struct PseudoSystemView: View {
                     .frame(width: 54, height: 54)
                     .background(a.color.gradient,
                                 in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
             }
                 .overlay {
                     if a.real {
