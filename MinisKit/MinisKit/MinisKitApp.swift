@@ -301,6 +301,10 @@ struct SettingsHubView: View {
                        dsh.plugins.isEmpty ? "8,000+ 个" : "\(dsh.plugins.count) 个") {
                     DSHMarketView()
                 }
+                navRow("cpu.fill", .teal, "本机引擎",
+                       "bash · Node · Python") {
+                    EngineView()
+                }
                 navRow("square.stack.3d.up", .purple, "插件页面",
                        "跑 DSH 页面类插件") {
                     PluginPageScreen()
