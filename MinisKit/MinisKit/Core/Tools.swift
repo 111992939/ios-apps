@@ -249,6 +249,19 @@ actor ToolRunner {
         let args = (try? JSONSerialization.jsonObject(with: Data(arguments.utf8)))
             as? [String: Any] ?? [:]
 
+        // 权限等级：0 只读，1 标准，2 完全
+        let perm = UserDefaults.standard.object(forKey: "pref.permLevel") as? Int ?? 1
+        let writeTools: Set<String> = ["fs_write", "fs_edit", "console_exec", "python_exec",
+                                       "js_eval", "plugin_write", "skill_write", "install_app",
+                                       "todo_add", "todo_done", "memo_save", "reminder_add",
+                                       "calendar_add", "ai_say"]
+        if perm == 0 && writeTools.contains(name) {
+            return "error: 当前为「只读」权限，已拒绝 \(name)。请在右上角圆球里切换到「标准」或「完全」。"
+        }
+        if perm == 1 && name == "install_app" {
+            return "error: 「标准」权限不允许安装应用，请切到「完全」。"
+        }
+
         // DSH 插件工具
         if name.hasPrefix("dsh_") {
             return await DSHBridge.shared.call(name, args: args)
