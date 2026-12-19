@@ -42,6 +42,7 @@ struct CodeAgentView: View {
             }
         }
         .background(bg)
+        .onAppear { st.enterCode() }
         .sheet(isPresented: $showModels) {
             modelSheet
         }
@@ -105,7 +106,7 @@ struct CodeAgentView: View {
                     .foregroundStyle(dim)
                 Spacer()
                 Button {
-                    st.newConversation()
+                    st.newCodeConversation()
                     log.removeAll()
                 } label: {
                     Image(systemName: "plus")
@@ -119,7 +120,7 @@ struct CodeAgentView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 1) {
-                    ForEach(st.conversations.prefix(50)) { c in
+                    ForEach(st.codeConversations.prefix(50)) { c in
                         Button {
                             st.switchTo(c.id)
                             log.removeAll()
