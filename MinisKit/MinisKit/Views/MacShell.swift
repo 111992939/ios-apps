@@ -6,17 +6,18 @@ struct MacShell: View {
     @EnvironmentObject private var st: AppState
     @State private var showSidebar = true
     @State private var activeWindow: AppWindow.Kind = .chat
+    @State private var windowOpen = true
     @State private var decorName = ""
     @State private var now = Date()
 
     /// 用 emoji 当图标（iOS 上渲染成彩色，最接近 App 图标）
-    private let decorApps: [(name: String, emoji: String)] = [
-        ("访达", "🗂️"),
-        ("Safari", "🧭"),
-        ("邮件", "✉️"),
-        ("日历", "📅"),
-        ("照片", "🌺"),
-        ("废纸篓", "🗑️")
+    private let decorApps: [(name: String, icon: String)] = [
+        ("访达", "finder"),
+        ("邮件", "mail"),
+        ("日历", "calendar"),
+        ("照片", "photos"),
+        ("终端", "terminal"),
+        ("计算器", "calc")
     ]
 
     var body: some View {
@@ -36,7 +37,7 @@ struct MacShell: View {
             .padding(.trailing, 14)
             .padding(.top, 40)
 
-            windowLayer
+            if windowOpen { windowLayer }
 
             VStack {
                 Spacer()
@@ -138,14 +139,14 @@ struct MacShell: View {
                 Button {
                     decorName = a.name
                     activeWindow = .decor
+                    windowOpen = true
                 } label: {
                     VStack(spacing: 3) {
-                        Text(a.emoji)
-                            .font(.system(size: 30))
+                        Image(a.icon)
+                            .resizable()
+                            .scaledToFit()
                             .frame(width: 46, height: 46)
-                            .background(Color.white.opacity(0.14),
-                                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                            .shadow(color: .black.opacity(0.3), radius: 3, y: 2)
+                            .shadow(color: .black.opacity(0.35), radius: 3, y: 2)
                         Text(a.name)
                             .font(.system(size: 9))
                             .foregroundStyle(.white.opacity(0.95))
@@ -167,8 +168,11 @@ struct MacShell: View {
             VStack(spacing: 0) {
                 HStack(spacing: 7) {
                     Circle().fill(Color(red: 1.0, green: 0.37, blue: 0.34)).frame(width: 11, height: 11)
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.18)) { windowOpen = false } }
                     Circle().fill(Color(red: 1.0, green: 0.74, blue: 0.18)).frame(width: 11, height: 11)
+                        .onTapGesture { withAnimation(.easeInOut(duration: 0.18)) { windowOpen = false } }
                     Circle().fill(Color(red: 0.16, green: 0.80, blue: 0.25)).frame(width: 11, height: 11)
+                        .onTapGesture { showSidebar.toggle() }
 
                     Spacer()
 
@@ -231,8 +235,11 @@ struct MacShell: View {
     private var decorView: some View {
         VStack(spacing: 12) {
             Spacer()
-            Text(decorApps.first { $0.name == decorName }?.emoji ?? "📱")
-                .font(.system(size: 52))
+            if let name = decorApps.first(where: { $0.name == decorName })?.icon {
+                Image(name).resizable().scaledToFit().frame(width: 64, height: 64)
+            } else {
+                Image(systemName: "app.fill").font(.system(size: 40)).foregroundStyle(.secondary)
+            }
             Text(decorName.isEmpty ? "应用" : decorName)
                 .font(.system(size: 17, weight: .semibold))
             Text("这是桌面装饰，不是真的应用")
@@ -255,6 +262,8 @@ struct MacShell: View {
                     Spacer()
                     Button {
                         st.newConversation()
+                        activeWindow = .chat
+                        windowOpen = true
                     } label: {
                         Image(systemName: "plus")
                             .font(.system(size: 13, weight: .semibold))
@@ -274,6 +283,7 @@ struct MacShell: View {
                             Button {
                                 st.switchTo(c.id)
                                 activeWindow = .chat
+                                windowOpen = true
                             } label: {
                                 HStack(spacing: 6) {
                                     Image(systemName: c.isPinned ? "pin.fill" : "bubble.left")
@@ -334,6 +344,7 @@ struct MacShell: View {
                           _ color: Color, _ kind: AppWindow.Kind) -> some View {
         Button {
             activeWindow = kind
+            windowOpen = true
         } label: {
             Text(emoji)
                 .font(.system(size: 26))
