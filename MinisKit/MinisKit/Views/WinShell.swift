@@ -49,9 +49,9 @@ struct WinShell: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
-            LinearGradient(colors: [Color(red: 0.0, green: 0.0, blue: 0.65),
-                                    Color(red: 0.15, green: 0.25, blue: 0.85)],
-                           startPoint: .leading, endPoint: .trailing))
+            LinearGradient(colors: [Color(red: 0.12, green: 0.35, blue: 0.85),
+                                    Color(red: 0.35, green: 0.60, blue: 0.98)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing))
     }
 
     private func winBtn(_ t: String) -> some View {
@@ -59,8 +59,8 @@ struct WinShell: View {
             .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.black)
             .frame(width: 20, height: 18)
-            .background(face)
-            .overlay(Rectangle().stroke(dark, lineWidth: 1))
+            .background(face, in: RoundedRectangle(cornerRadius: 3))
+            .overlay(RoundedRectangle(cornerRadius: 3).stroke(dark, lineWidth: 1))
     }
 
     // MARK: 侧栏
@@ -116,13 +116,21 @@ struct WinShell: View {
                 Image(systemName: "square.grid.2x2.fill")
                     .font(.system(size: 11))
                 Text("开始")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 12, weight: .bold, design: .rounded))
             }
-            .foregroundStyle(.black)
-            .padding(.horizontal, 8)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(face)
-            .overlay(Rectangle().stroke(light, lineWidth: 1))
+            .background(
+                LinearGradient(
+                    colors: [Color(red: 0.45, green: 0.80, blue: 0.35),
+                             Color(red: 0.25, green: 0.65, blue: 0.20)],
+                    startPoint: .top, endPoint: .bottom),
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(Color.white.opacity(0.45), lineWidth: 1)
+            }
 
             Spacer()
 
@@ -137,7 +145,11 @@ struct WinShell: View {
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
-        .background(face)
-        .overlay(alignment: .top) { Rectangle().fill(light).frame(height: 1) }
+        .background(
+            LinearGradient(
+                colors: [Color(red: 0.16, green: 0.40, blue: 0.85),
+                         Color(red: 0.08, green: 0.25, blue: 0.65)],
+                startPoint: .top, endPoint: .bottom))
+        .overlay(alignment: .top) { Rectangle().fill(Color.white.opacity(0.3)).frame(height: 1) }
     }
 }
