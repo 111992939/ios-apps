@@ -575,6 +575,12 @@ actor ToolRunner {
 
     func resolve(_ path: String) -> URL {
         var clean = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        // creative/xxx → Documents/creative/xxx（创造模式的对话页面）
+        if clean.hasPrefix("creative/") {
+            let d = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+                .appendingPathComponent("creative", isDirectory: true)
+            return d.appendingPathComponent(String(clean.dropFirst(9))).standardizedFileURL
+        }
         // 模型常写 work/xxx，而 workRoot 本身就是 work 目录，避免套两层
         if clean.hasPrefix("work/") { clean = String(clean.dropFirst(5)) }
         if clean == "work" { clean = "" }
