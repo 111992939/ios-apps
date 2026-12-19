@@ -105,6 +105,7 @@ final class PythonRunner: NSObject, ObservableObject {
         guard await ensure(), let w = web else {
             return "error: Python 运行时不可用（\(state.text)）"
         }
+        await syncWorkFiles()
         seq += 1
         let id = seq
         let payload = jsonString(code)
@@ -128,6 +129,28 @@ final class PythonRunner: NSObject, ObservableObject {
                 }
             }
         }
+    }
+
+    /// 把 work/ 里的文本文件同步到 Pyodide 的 /work
+    private func syncWorkFiles() async {
+        guard let w = web else { return }
+        let fm = FileManager.default
+        let dir = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("work")
+        let names = (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        var arr: [[String: Any]] = []
+        for n in names {
+            let ext = (n as NSString).pathExtension.lowercased()
+            guard ["py", "txt", "json", "csv", "md"].contains(ext) else { continue }
+            let p = dir.appendingPathComponent(n)
+            if let d = try? Data(contentsOf: p), d.count < 200_000,
+               let s = String(data: d, encoding: .utf8) {
+                arr.append(["name": n, "content": s])
+            }
+        }
+        guard let d = try? JSONSerialization.data(withJSONObject: arr),
+              let js = String(data: d, encoding: .utf8) else { return }
+        _ = try? await w.evaluateJavaScript("syncFiles(\(js))")
     }
 
     // MARK: 消息回调
