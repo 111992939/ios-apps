@@ -45,6 +45,7 @@ struct WinDesktop: View {
                     }
                     Spacer()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                 .padding(.leading, 10)
                 .padding(.top, 10)
 
