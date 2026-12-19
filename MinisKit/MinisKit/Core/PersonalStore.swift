@@ -81,7 +81,7 @@ final class PersonalStore: ObservableObject {
 
     // MARK: 读写
 
-    private func loadAll() {
+    func loadAll() {
         let d = UserDefaults.standard
         if let x = d.data(forKey: kBook),
            let v = try? JSONDecoder().decode([Bookmark].self, from: x) { bookmarks = v }
