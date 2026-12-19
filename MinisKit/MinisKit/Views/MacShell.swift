@@ -138,6 +138,7 @@ struct MacShell: View {
         case .settings: return "gearshape.fill"
         case .plugins:  return "puzzlepiece.extension.fill"
         case .market:   return "shippingbox.fill"
+        case .decor:    return "app.fill"
         }
     }
 
@@ -149,6 +150,7 @@ struct MacShell: View {
         case .settings: return .gray
         case .plugins:  return .purple
         case .market:   return .orange
+        case .decor:    return .gray
         }
     }
 
@@ -160,6 +162,7 @@ struct MacShell: View {
         case .settings: return "设置"
         case .plugins:  return "插件"
         case .market:   return "市场"
+        case .decor:    return decorName
         }
     }
 
