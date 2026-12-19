@@ -8,6 +8,17 @@ struct MacShell: View {
 
     @State private var showSidebar = true
     @State private var activeWindow: AppWindow.Kind = .chat
+    @State private var decorName: String = ""
+
+    /// 观赏性应用（点了只是看）
+    private let decorApps: [(name: String, icon: String, color: Color)] = [
+        ("访达", "face.smiling", .blue),
+        ("Safari", "safari.fill", .cyan),
+        ("邮件", "envelope.fill", .blue),
+        ("日历", "calendar", .red),
+        ("照片", "photo.fill", .orange),
+        ("废纸篓", "trash.fill", .gray)
+    ]
     @State private var windowPos: CGPoint = .zero
     @State private var dragging = false
 
@@ -68,7 +79,7 @@ struct MacShell: View {
     /// 桌面图标：像 Windows/macOS 桌面一样点开窗口
     private func desktopIcons(size: CGSize) -> some View {
         let cols = [AppWindow.Kind.chat, .engine, .python, .settings, .plugins, .market]
-        return VStack(alignment: .leading, spacing: 16) {
+        return VStack(alignment: .leading, spacing: 14) {
             ForEach(0..<cols.count, id: \.self) { i in
                 let k = cols[i]
                 Button {
@@ -86,6 +97,31 @@ struct MacShell: View {
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(.white)
                             .shadow(color: .black.opacity(0.6), radius: 2)
+                    }
+                }
+                .buttonStyle(.plain)
+            }
+
+            Divider().frame(width: 40).overlay(Color.white.opacity(0.25))
+
+            ForEach(0..<decorApps.count, id: \.self) { i in
+                let a = decorApps[i]
+                Button {
+                    decorName = a.name
+                    activeWindow = .decor
+                } label: {
+                    VStack(spacing: 4) {
+                        Image(systemName: a.icon)
+                            .font(.system(size: 18))
+                            .foregroundStyle(.white)
+                            .frame(width: 36, height: 36)
+                            .background(a.color.gradient,
+                                        in: RoundedRectangle(cornerRadius: 9))
+                            .shadow(color: .black.opacity(0.3), radius: 2, y: 1)
+                        Text(a.name)
+                            .font(.system(size: 8))
+                            .foregroundStyle(.white.opacity(0.9))
+                            .shadow(color: .black.opacity(0.5), radius: 2)
                     }
                 }
                 .buttonStyle(.plain)
@@ -310,6 +346,7 @@ struct MacShell: View {
         case .python:   return "Python"
         case .plugins:  return "插件"
         case .market:   return "DSH 市场"
+        case .decor:    return decorName.isEmpty ? "应用" : decorName
         }
     }
 
@@ -322,7 +359,26 @@ struct MacShell: View {
         case .python:   NavigationStack { PythonREPLView() }
         case .plugins:  NavigationStack { PluginsView() }
         case .market:   NavigationStack { DSHMarketView() }
+        case .decor:    decorView
         }
+    }
+
+    /// 观赏性窗口：不是真应用，只是桌面上的一部分
+    private var decorView: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Image(systemName: decorApps.first { $0.name == decorName }?.icon ?? "app.fill")
+                .font(.system(size: 42))
+                .foregroundStyle(.secondary)
+            Text(decorName.isEmpty ? "应用" : decorName)
+                .font(.system(size: 18, weight: .semibold))
+            Text("这是桌面装饰，不是真的应用")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(.secondarySystemBackground))
     }
 
     // MARK: Dock
@@ -376,7 +432,7 @@ struct MacShell: View {
 
 /// 桌面上能打开的窗口类型
 enum AppWindow {
-    enum Kind { case chat, engine, settings, python, plugins, market }
+    enum Kind { case chat, engine, settings, python, plugins, market, decor }
 }
 
 /// 外壳共享状态
