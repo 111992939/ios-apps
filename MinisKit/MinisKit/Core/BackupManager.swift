@@ -117,7 +117,7 @@ enum BackupManager {
             }
             if !list.isEmpty {
                 st.providers = list
-                st.saveProviders()
+                st.save()
                 msgs.append("\(list.count) 个模型")
             }
         }
