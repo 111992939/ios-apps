@@ -11,6 +11,7 @@ final class AppState: ObservableObject {
     @Published var messages: [ChatMessage] = []
     @Published var conversations: [Conversation] = []
     @Published var currentID = UUID()
+    @Published var codeCurrentID: UUID?
     @Published var busy = false
     @Published var consoleLines: [ConsoleLine] = []
     @Published var statusText = ""
@@ -177,6 +178,45 @@ final class AppState: ObservableObject {
         currentID = c.id
         messages = []
         saveConversations()
+    }
+
+    // MARK: 编程会话（与普通对话分开）
+
+    var chatConversations: [Conversation] { conversations.filter { $0.kind != "code" } }
+    var codeConversations: [Conversation] { conversations.filter { $0.kind == "code" } }
+
+    func newCodeConversation() {
+        saveCurrentMessages()
+        var c = Conversation()
+        c.title = "新任务"
+        c.kind = "code"
+        conversations.insert(c, at: 0)
+        codeCurrentID = c.id
+        currentID = c.id
+        messages = []
+        saveConversations()
+    }
+
+    /// 进入编程页时调用：切到最后一个编程会话（没有就新建）
+    func enterCode() {
+        if let id = codeCurrentID, conversations.contains(where: { $0.id == id }) {
+            if currentID != id { switchTo(id) }
+        } else if let c = conversations.first(where: { $0.kind == "code" }) {
+            codeCurrentID = c.id
+            if currentID != c.id { switchTo(c.id) }
+        } else {
+            newCodeConversation()
+        }
+    }
+
+    /// 回对话页时调用：如果当前是编程会话，切回最近的普通对话
+    func leaveCode() {
+        guard conversations.first(where: { $0.id == currentID })?.kind == "code" else { return }
+        if let c = conversations.first(where: { $0.kind != "code" }) {
+            switchTo(c.id)
+        } else {
+            newConversation()
+        }
     }
 
     func newConversation() {
