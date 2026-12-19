@@ -6,9 +6,14 @@ struct WinShell: View {
     @EnvironmentObject private var st: AppState
     @State private var now = Date()
 
-    private let face = Color(white: 0.78)
-    private let light = Color(white: 0.95)
-    private let dark = Color(white: 0.45)
+    // 来自 jdan/98.css 的配色
+    private let face = Color(red: 0xC0/255, green: 0xC0/255, blue: 0xC0/255)      // #c0c0c0
+    private let buttonFace = Color(red: 0xDF/255, green: 0xDF/255, blue: 0xDF/255)  // #dfdfdf
+    private let light = Color.white                                                 // #ffffff
+    private let dark = Color(red: 0x80/255, green: 0x80/255, blue: 0x80/255)        // #808080
+    private let frame = Color(red: 0x0A/255, green: 0x0A/255, blue: 0x0A/255)       // #0a0a0a
+    private let titleBlue = Color(red: 0x00/255, green: 0x00/255, blue: 0x80/255)   // #000080
+    private let titleLight = Color(red: 0x10/255, green: 0x84/255, blue: 0xD0/255)  // #1084d0
 
     var body: some View {
         VStack(spacing: 0) {
@@ -49,9 +54,8 @@ struct WinShell: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .background(
-            LinearGradient(colors: [Color(red: 0.12, green: 0.35, blue: 0.85),
-                                    Color(red: 0.35, green: 0.60, blue: 0.98)],
-                           startPoint: .topLeading, endPoint: .bottomTrailing))
+            LinearGradient(colors: [titleBlue, titleLight],
+                           startPoint: .leading, endPoint: .trailing))
     }
 
     private func winBtn(_ t: String) -> some View {
@@ -59,8 +63,10 @@ struct WinShell: View {
             .font(.system(size: 11, weight: .bold))
             .foregroundStyle(.black)
             .frame(width: 20, height: 18)
-            .background(face, in: RoundedRectangle(cornerRadius: 3))
-            .overlay(RoundedRectangle(cornerRadius: 3).stroke(dark, lineWidth: 1))
+            .background(buttonFace)
+            .overlay(Rectangle().stroke(light, lineWidth: 1.5))
+            .overlay(Rectangle().stroke(frame.opacity(0.7), lineWidth: 0.5))
+            .shadow(color: frame.opacity(0.4), radius: 0, x: 1, y: 1)
     }
 
     // MARK: 侧栏
